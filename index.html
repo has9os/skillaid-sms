@@ -2780,4 +2780,1156 @@
 
     // =========================================================================
     // 9. VIEW 5: REVENUE LEDGER
-// ... existing code ... -->
+    // =========================================================================
+    function renderRevenueView() {
+      const { startDate, endDate, preset, category } = revenueFilter;
+      const inRange = (d) => (!startDate || d >= startDate) && (!endDate || d <= endDate);
+
+      const tuitionEntries = appState.payments
+        .filter(p => inRange(p.date))
+        .map(p => {
+          const stu = appState.students.find(s => s.id === p.studentId);
+          return {
+            id: p.id,
+            sourceType: 'TUITION',
+            date: p.date,
+            ref: p.invoiceNo,
+            category: 'Tuition Fee',
+            title: stu ? `${stu.studentCode} — ${getStudentDisplayName(stu)} (${p.description})` : p.description,
+            method: p.method,
+            amount: Number(p.amount) || 0,
+            recordedBy: p.recordedBy || 'staff'
+          };
+        });
+
+      const otherEntries = appState.otherIncomes
+        .filter(o => inRange(o.date))
+        .map(o => ({
+          id: o.id,
+          sourceType: 'OTHER',
+          date: o.date,
+          ref: 'INC-' + o.id.slice(-4).toUpperCase(),
+          category: o.category || 'Other Income',
+          title: o.title,
+          method: o.method,
+          amount: Number(o.amount) || 0,
+          recordedBy: o.recordedBy || 'staff'
+        }));
+
+      const allEntries = [...tuitionEntries, ...otherEntries]
+        .filter(item => category === 'ALL' || item.sourceType === category)
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+      const totalFiltered = allEntries.reduce((s, r) => s + r.amount, 0);
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3 no-print">
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="bg-slate-100 p-1 rounded-xl inline-flex flex-wrap gap-1">
+                ${[
+                  { id: 'all_time', label: 'All Time' },
+                  { id: 'this_month', label: 'This Month' },
+                  { id: 'last_month', label: 'Last Month' },
+                  { id: 'this_year', label: 'This Year' }
+                ].map(p => `
+                  <button onclick="revenueFilter.preset='${p.id}'; Object.assign(revenueFilter, computePresetBounds('${p.id}', revenueFilter.startDate, revenueFilter.endDate)); renderApp()"
+                    class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${preset === p.id ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600'}">
+                    ${p.label}
+                  </button>
+                `).join('')}
+              </div>
+              <input type="date" value="${escapeHtml(startDate)}" onchange="revenueFilter.preset='custom'; revenueFilter.startDate=this.value; renderApp()" class="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold" />
+              <input type="date" value="${escapeHtml(endDate)}" onchange="revenueFilter.preset='custom'; revenueFilter.endDate=this.value; renderApp()" class="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold" />
+              <select onchange="revenueFilter.category=this.value; renderApp()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold bg-white">
+                <option value="ALL" ${category === 'ALL' ? 'selected' : ''}>All Income Sources</option>
+                <option value="TUITION" ${category === 'TUITION' ? 'selected' : ''}>Tuition Fees Only</option>
+                <option value="OTHER" ${category === 'OTHER' ? 'selected' : ''}>Other / Workshop Income</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-extrabold text-emerald-800">
+                Total: ${formatMMK(totalFiltered)}
+              </div>
+              <button onclick="navigateTo('invoices')" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">+ New Receipt</button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase">
+                  <tr>
+                    <th class="px-5 py-3">Date & Ref</th>
+                    <th class="px-5 py-3">Category</th>
+                    <th class="px-5 py-3">Details</th>
+                    <th class="px-5 py-3">Method</th>
+                    <th class="px-5 py-3 text-right">Amount</th>
+                    <th class="px-5 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${allEntries.length === 0 ? `<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">No revenue transactions in this period.</td></tr>` : allEntries.map(r => `
+                    <tr class="hover:bg-slate-50">
+                      <td class="px-5 py-3"><div class="font-mono font-bold text-indigo-600">${escapeHtml(r.ref)}</div><div class="text-slate-400">${escapeHtml(r.date)}</div></td>
+                      <td class="px-5 py-3 font-bold">${escapeHtml(r.category)}</td>
+                      <td class="px-5 py-3 font-semibold text-slate-800">${escapeHtml(r.title)}</td>
+                      <td class="px-5 py-3">${escapeHtml(r.method)}</td>
+                      <td class="px-5 py-3 text-right font-extrabold text-emerald-600">${formatMMK(r.amount)}</td>
+                      <td class="px-5 py-3 text-right space-x-1">
+                        ${r.sourceType === 'TUITION' ? `
+                          <button onclick="printHistoricalPaymentInvoice('${r.id}', false)" class="px-2 py-1 rounded bg-indigo-50 text-indigo-700 font-bold cursor-pointer">Print</button>
+                          <button onclick="printHistoricalPaymentInvoice('${r.id}', true)" class="px-2 py-1 rounded bg-rose-50 text-rose-700 font-bold cursor-pointer">PDF</button>
+                        ` : ''}
+                        <button onclick="openDeleteRevenueModal('${r.sourceType}', '${r.id}')" class="px-2 py-1 rounded bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold cursor-pointer">Delete</button>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function openDeleteRevenueModal(sourceType, id) {
+      openModal(`
+        <div class="p-6 space-y-4">
+          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <h3 class="text-lg font-bold text-rose-700">Delete Revenue Entry?</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <p class="text-sm text-slate-600">This will permanently remove this receipt/income record and automatically recalculate the student's remaining credit balance if it is a tuition receipt.</p>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
+            <button type="button" onclick="confirmDeleteRevenue('${sourceType}', '${id}')" class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold cursor-pointer">Yes, Delete Entry</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function confirmDeleteRevenue(sourceType, id) {
+      if (sourceType === 'TUITION') {
+        const idx = appState.payments.findIndex(p => p.id === id);
+        if (idx !== -1) {
+          const removed = appState.payments.splice(idx, 1)[0];
+          logActivity('Revenue Deleted', `Deleted tuition receipt ${removed.invoiceNo} (${formatMMK(removed.amount)})`);
+        }
+      } else {
+        const idx = appState.otherIncomes.findIndex(o => o.id === id);
+        if (idx !== -1) {
+          const removed = appState.otherIncomes.splice(idx, 1)[0];
+          logActivity('Revenue Deleted', `Deleted other income "${removed.title}" (${formatMMK(removed.amount)})`);
+        }
+      }
+      saveState();
+      closeModal();
+      showToast('Revenue record deleted.');
+      renderApp();
+    }
+
+    // =========================================================================
+    // 10. VIEW 6: INVENTORY & STOCK ISSUANCE
+    // =========================================================================
+    function renderInventoryView() {
+      return `
+        <div class="space-y-6">
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="font-bold text-slate-900 text-base">Uniforms, Books & Clinical Equipment</h2>
+              <p class="text-xs text-slate-500">Supplier restocks automatically log an Inventory Stock-In expense</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="openNewInventoryItemModal()" class="px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-bold cursor-pointer">+ New SKU Item</button>
+              <button onclick="openStockMovementModal('STOCK_IN')" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">+ Stock-In (Restock)</button>
+              <button onclick="openStockMovementModal('STOCK_OUT')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">Issue to Student</button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase">
+                  <tr>
+                    <th class="px-5 py-3">SKU & Item Name</th>
+                    <th class="px-5 py-3">Category</th>
+                    <th class="px-5 py-3 text-right">Unit Cost</th>
+                    <th class="px-5 py-3 text-right">Current Stock</th>
+                    <th class="px-5 py-3 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${appState.inventory.map(item => {
+                    const low = item.stock <= item.minStock;
+                    return `
+                      <tr class="hover:bg-slate-50">
+                        <td class="px-5 py-3.5"><span class="font-mono font-bold text-indigo-600">${escapeHtml(item.sku)}</span> — <span class="font-bold text-slate-900">${escapeHtml(item.name)}</span></td>
+                        <td class="px-5 py-3.5">${renderColorBadge(item.category, item.color || '#1e3a8a')}</td>
+                        <td class="px-5 py-3.5 text-right font-semibold">${formatMMK(item.unitCost)}</td>
+                        <td class="px-5 py-3.5 text-right font-extrabold text-sm ${low ? 'text-rose-600' : 'text-slate-900'}">${item.stock}</td>
+                        <td class="px-5 py-3.5 text-right">
+                          ${low
+                            ? `<span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold">Low Stock (Min ${item.minStock})</span>`
+                            : `<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold">In Stock</span>`}
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="p-4 border-b border-slate-100 font-bold text-slate-900 text-sm">Recent Stock Movements (${appState.inventoryTransactions.length})</div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase">
+                  <tr><th class="px-5 py-2.5">Date</th><th class="px-5 py-2.5">Type</th><th class="px-5 py-2.5">Item</th><th class="px-5 py-2.5">Recipient / Supplier</th><th class="px-5 py-2.5 text-right">Qty</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${appState.inventoryTransactions.slice(0, 20).map(tx => {
+                    const item = appState.inventory.find(i => i.id === tx.itemId);
+                    return `
+                      <tr>
+                        <td class="px-5 py-2.5 text-slate-500">${escapeHtml(tx.date)}</td>
+                        <td class="px-5 py-2.5"><span class="px-2 py-0.5 rounded font-bold ${tx.type === 'STOCK_IN' ? 'bg-indigo-100 text-indigo-700' : 'bg-amber-100 text-amber-800'}">${tx.type === 'STOCK_IN' ? 'STOCK IN' : 'ISSUED'}</span></td>
+                        <td class="px-5 py-2.5 font-bold">${item ? escapeHtml(item.name) : 'Item'}</td>
+                        <td class="px-5 py-2.5 text-slate-600">${escapeHtml(tx.recipientLabel || '')}</td>
+                        <td class="px-5 py-2.5 text-right font-extrabold">${tx.type === 'STOCK_IN' ? '+' : '-'}${tx.qty}</td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function openNewInventoryItemModal() {
+      openModal(`
+        <div class="p-6">
+          <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+            <h3 class="text-lg font-bold text-slate-900">Add New Inventory SKU</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <form onsubmit="handleAddInventoryItem(event)" class="mt-4 space-y-4">
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="block text-xs font-semibold mb-1">SKU Code *</label><input id="inv-new-sku" type="text" required placeholder="UNI-SCRUB-XL" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono uppercase" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Category</label><input id="inv-new-cat" type="text" value="Uniform" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            </div>
+            <div><label class="block text-xs font-semibold mb-1">Item Name *</label><input id="inv-new-name" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            <div class="grid grid-cols-3 gap-3">
+              <div><label class="block text-xs font-semibold mb-1">Initial Stock</label><input id="inv-new-stock" type="number" min="0" value="10" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Min Alert Level</label><input id="inv-new-min" type="number" min="0" value="5" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Unit Cost (MMK)</label><input id="inv-new-cost" type="number" min="0" value="15000" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" /></div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold cursor-pointer">Save Item</button>
+            </div>
+          </form>
+        </div>
+      `);
+    }
+
+    function handleAddInventoryItem(e) {
+      e.preventDefault();
+      appState.inventory.push({
+        id: 'inv_' + Date.now(),
+        sku: document.getElementById('inv-new-sku').value.trim().toUpperCase(),
+        name: document.getElementById('inv-new-name').value.trim(),
+        category: document.getElementById('inv-new-cat').value.trim() || 'General',
+        color: '#1e3a8a',
+        stock: Number(document.getElementById('inv-new-stock').value) || 0,
+        minStock: Number(document.getElementById('inv-new-min').value) || 5,
+        unitCost: Number(document.getElementById('inv-new-cost').value) || 0
+      });
+      saveState();
+      closeModal();
+      showToast('Inventory item added!');
+      renderApp();
+    }
+
+    function openStockMovementModal(type) {
+      const isIn = type === 'STOCK_IN';
+      openModal(`
+        <div class="p-6">
+          <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+            <h3 class="text-lg font-bold text-slate-900">${isIn ? 'Record Stock-In (Supplier Restock)' : 'Issue Item to Student'}</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <form onsubmit="handleStockMovement(event, '${type}')" class="mt-4 space-y-4">
+            <div>
+              <label class="block text-xs font-semibold mb-1">Select Item *</label>
+              <select id="stx-item" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                ${appState.inventory.map(i => `<option value="${i.id}">${escapeHtml(i.sku)} — ${escapeHtml(i.name)} (Stock: ${i.stock})</option>`).join('')}
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="block text-xs font-semibold mb-1">Date *</label><input id="stx-date" type="date" required value="${getTodayDate()}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Quantity *</label><input id="stx-qty" type="number" required min="1" value="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" /></div>
+            </div>
+            ${isIn ? `
+              <div class="grid grid-cols-2 gap-3">
+                <div><label class="block text-xs font-semibold mb-1">Unit Purchase Cost (MMK)</label><input id="stx-cost" type="number" min="0" value="14000" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" /></div>
+                <div><label class="block text-xs font-semibold mb-1">Payment Method</label><select id="stx-method" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">${renderPaymentMethodOptions('Cash')}</select></div>
+              </div>
+              <div><label class="block text-xs font-semibold mb-1">Supplier / Notes</label><input id="stx-label" type="text" placeholder="Supplier name or invoice ref" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            ` : `
+              <div>
+                <label class="block text-xs font-semibold mb-1">Select Student Recipient *</label>
+                <select id="stx-stu" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                  ${appState.students.map(s => `<option value="${s.id}">${escapeHtml(s.studentCode)} — ${escapeHtml(getStudentDisplayName(s))}</option>`).join('')}
+                </select>
+              </div>
+              <div><label class="block text-xs font-semibold mb-1">Notes</label><input id="stx-label" type="text" placeholder="e.g., Issued at orientation" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            `}
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold cursor-pointer">Confirm</button>
+            </div>
+          </form>
+        </div>
+      `);
+    }
+
+    function handleStockMovement(e, type) {
+      e.preventDefault();
+      const item = appState.inventory.find(i => i.id === document.getElementById('stx-item').value);
+      if (!item) return;
+      const qty = Number(document.getElementById('stx-qty').value) || 1;
+      const date = document.getElementById('stx-date').value;
+      const note = document.getElementById('stx-label').value.trim();
+
+      if (type === 'STOCK_IN') {
+        const unitCost = Number(document.getElementById('stx-cost').value) || 0;
+        const totalCost = qty * unitCost;
+        item.stock += qty;
+        item.unitCost = unitCost;
+        const expId = 'exp_' + Date.now();
+        if (totalCost > 0) {
+          appState.expenses.unshift({
+            id: expId,
+            date,
+            category: 'Inventory Stock-In',
+            description: `Stock-In: ${qty}x ${item.name}`,
+            amount: totalCost,
+            method: document.getElementById('stx-method').value,
+            classId: '',
+            batchId: '',
+            notes: note,
+            recordedBy: appState.currentUser.username,
+            editHistory: []
+          });
+        }
+        appState.inventoryTransactions.unshift({
+          id: 'invtx_' + Date.now(),
+          date,
+          type: 'STOCK_IN',
+          itemId: item.id,
+          qty,
+          unitCost,
+          totalCost,
+          expenseId: totalCost > 0 ? expId : null,
+          recipientLabel: note || 'Supplier Restock',
+          studentIds: [],
+          batchId: '',
+          notes: note,
+          recordedBy: appState.currentUser.username,
+          editHistory: []
+        });
+        logActivity('Inventory Stock-In', `Added +${qty} ${item.name} (${formatMMK(totalCost)})`);
+      } else {
+        if (item.stock < qty) {
+          showToast('Not enough stock available!', 'error');
+          return;
+        }
+        const stu = appState.students.find(s => s.id === document.getElementById('stx-stu').value);
+        item.stock -= qty;
+        const label = stu ? `${getStudentDisplayName(stu)} (${stu.studentCode})` : 'Student';
+        appState.inventoryTransactions.unshift({
+          id: 'invtx_' + Date.now(),
+          date,
+          type: 'STOCK_OUT',
+          itemId: item.id,
+          qty,
+          unitCost: 0,
+          totalCost: 0,
+          expenseId: null,
+          recipientLabel: label + (note ? ` — ${note}` : ''),
+          studentIds: stu ? [stu.id] : [],
+          batchId: stu ? stu.batchId : '',
+          notes: note,
+          recordedBy: appState.currentUser.username,
+          editHistory: []
+        });
+        logActivity('Inventory Issued', `Issued ${qty}x ${item.name} to ${label}`);
+      }
+      saveState();
+      closeModal();
+      showToast('Inventory updated!');
+      renderApp();
+    }
+
+    // =========================================================================
+    // 11. VIEW 7: EXPENSES & DELETE SUPPORT
+    // =========================================================================
+    function renderExpensesView() {
+      const { startDate, endDate, preset, category } = expenseFilter;
+      const inRange = (d) => (!startDate || d >= startDate) && (!endDate || d <= endDate);
+      const filtered = appState.expenses
+        .filter(e => inRange(e.date) && (category === 'ALL' || e.category === category))
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const totalExp = filtered.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="bg-slate-100 p-1 rounded-xl inline-flex flex-wrap gap-1">
+                ${[
+                  { id: 'all_time', label: 'All Time' },
+                  { id: 'this_month', label: 'This Month' },
+                  { id: 'last_month', label: 'Last Month' },
+                  { id: 'this_year', label: 'This Year' }
+                ].map(p => `
+                  <button onclick="expenseFilter.preset='${p.id}'; Object.assign(expenseFilter, computePresetBounds('${p.id}', expenseFilter.startDate, expenseFilter.endDate)); renderApp()"
+                    class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${preset === p.id ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600'}">
+                    ${p.label}
+                  </button>
+                `).join('')}
+              </div>
+              <input type="date" value="${escapeHtml(startDate)}" onchange="expenseFilter.preset='custom'; expenseFilter.startDate=this.value; renderApp()" class="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold" />
+              <input type="date" value="${escapeHtml(endDate)}" onchange="expenseFilter.preset='custom'; expenseFilter.endDate=this.value; renderApp()" class="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold" />
+              <select onchange="expenseFilter.category=this.value; renderApp()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold bg-white">
+                <option value="ALL" ${category === 'ALL' ? 'selected' : ''}>All Categories</option>
+                ${appState.expenseCategories.map(c => `<option value="${escapeHtml(c.name)}" ${category === c.name ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs font-extrabold text-rose-800">
+                Total: ${formatMMK(totalExp)}
+              </div>
+              <button onclick="openRecordExpenseModal()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">+ Record Expense</button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase">
+                  <tr>
+                    <th class="px-5 py-3">Date</th>
+                    <th class="px-5 py-3">Category</th>
+                    <th class="px-5 py-3">Description</th>
+                    <th class="px-5 py-3">Method</th>
+                    <th class="px-5 py-3 text-right">Amount</th>
+                    <th class="px-5 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${filtered.length === 0 ? `<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">No expenses logged in this period.</td></tr>` : filtered.map(e => `
+                    <tr class="hover:bg-slate-50">
+                      <td class="px-5 py-3 text-slate-500 font-semibold">${escapeHtml(e.date)}</td>
+                      <td class="px-5 py-3">${renderColorBadge(e.category, getExpenseCategoryColor(e.category))}</td>
+                      <td class="px-5 py-3 font-bold text-slate-800">${escapeHtml(e.description)}</td>
+                      <td class="px-5 py-3">${escapeHtml(e.method)}</td>
+                      <td class="px-5 py-3 text-right font-extrabold text-rose-600">${formatMMK(e.amount)}</td>
+                      <td class="px-5 py-3 text-right">
+                        <button onclick="openDeleteExpenseModal('${e.id}')" class="px-2.5 py-1 rounded bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold cursor-pointer">Delete</button>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function openRecordExpenseModal() {
+      openModal(`
+        <div class="p-6">
+          <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+            <h3 class="text-lg font-bold text-slate-900">Record Operational Expense</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <form onsubmit="handleAddExpense(event)" class="mt-4 space-y-4">
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="block text-xs font-semibold mb-1">Date *</label><input id="exp-date" type="date" required value="${getTodayDate()}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">Category *</label>
+                <select id="exp-cat" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                  ${appState.expenseCategories.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <div><label class="block text-xs font-semibold mb-1">Description *</label><input id="exp-desc" type="text" required placeholder="e.g., Campus electricity bill" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="block text-xs font-semibold mb-1">Amount (MMK) *</label><input id="exp-amt" type="number" required min="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold text-rose-700" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Payment Method</label><select id="exp-method" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">${renderPaymentMethodOptions('Cash')}</select></div>
+            </div>
+            <div><label class="block text-xs font-semibold mb-1">Notes</label><input id="exp-notes" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-rose-600 text-white text-sm font-semibold cursor-pointer">Save Expense</button>
+            </div>
+          </form>
+        </div>
+      `);
+    }
+
+    function handleAddExpense(e) {
+      e.preventDefault();
+      const exp = {
+        id: 'exp_' + Date.now(),
+        date: document.getElementById('exp-date').value,
+        category: document.getElementById('exp-cat').value,
+        description: document.getElementById('exp-desc').value.trim(),
+        amount: Number(document.getElementById('exp-amt').value) || 0,
+        method: document.getElementById('exp-method').value,
+        classId: '',
+        batchId: '',
+        notes: document.getElementById('exp-notes').value.trim(),
+        recordedBy: appState.currentUser.username,
+        editHistory: []
+      };
+      appState.expenses.unshift(exp);
+      saveState();
+      logActivity('Expense Recorded', `Logged ${exp.category}: ${exp.description} (${formatMMK(exp.amount)})`);
+      closeModal();
+      showToast('Expense recorded!');
+      renderApp();
+    }
+
+    function openDeleteExpenseModal(expId) {
+      const exp = appState.expenses.find(e => e.id === expId);
+      if (!exp) return;
+      openModal(`
+        <div class="p-6 space-y-4">
+          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <h3 class="text-lg font-bold text-rose-700">Delete Expense Record?</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <p class="text-sm text-slate-600">Are you sure you want to delete <strong>${escapeHtml(exp.description)}</strong> (${formatMMK(exp.amount)})?</p>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
+            <button type="button" onclick="confirmDeleteExpense('${exp.id}')" class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold cursor-pointer">Yes, Delete Expense</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function confirmDeleteExpense(expId) {
+      const idx = appState.expenses.findIndex(e => e.id === expId);
+      if (idx !== -1) {
+        const removed = appState.expenses.splice(idx, 1)[0];
+        saveState();
+        logActivity('Expense Deleted', `Deleted expense "${removed.description}" (${formatMMK(removed.amount)})`);
+        showToast('Expense deleted.');
+      }
+      closeModal();
+      renderApp();
+    }
+
+    // =========================================================================
+    // 12. VIEW 8: PROFIT & LOSS STATEMENT (A4 PRINT / PDF)
+    // =========================================================================
+    function renderPnLView() {
+      const { startDate, endDate } = pnlFilter;
+      const inRange = (d) => (!startDate || d >= startDate) && (!endDate || d <= endDate);
+
+      const tuitionRev = appState.payments.filter(p => inRange(p.date)).reduce((s, p) => s + Number(p.amount), 0);
+      const otherRev = appState.otherIncomes.filter(o => inRange(o.date)).reduce((s, o) => s + Number(o.amount), 0);
+      const totalRev = tuitionRev + otherRev;
+
+      const expByCat = {};
+      appState.expenses.filter(e => inRange(e.date)).forEach(e => {
+        expByCat[e.category] = (expByCat[e.category] || 0) + (Number(e.amount) || 0);
+      });
+      const totalExp = Object.values(expByCat).reduce((s, v) => s + v, 0);
+      const netProfit = totalRev - totalExp;
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3 no-print">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-slate-500">Statement Period:</span>
+              <input type="date" value="${escapeHtml(startDate)}" onchange="pnlFilter.startDate=this.value; renderApp()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold" />
+              <span class="text-slate-400 text-xs">to</span>
+              <input type="date" value="${escapeHtml(endDate)}" onchange="pnlFilter.endDate=this.value; renderApp()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold" />
+            </div>
+            <div class="flex gap-2">
+              <button onclick="window.print()" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+                <i data-lucide="printer" class="w-3.5 h-3.5"></i><span>Print A4</span>
+              </button>
+              <button onclick="downloadCurrentPrintableAreaAsPDF('SKILLAid_PnL_${startDate}_to_${endDate}.pdf', 10)" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+                <i data-lucide="file-down" class="w-3.5 h-3.5"></i><span>PDF (A4)</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="printable-area" class="bg-white p-8 rounded-2xl border border-slate-200 shadow-xs max-w-4xl mx-auto space-y-6">
+            <div class="border-b-2 border-slate-900 pb-4 flex items-center justify-between">
+              <div class="flex items-center gap-3">
+                ${renderBrandLogoMark('#031862', 'w-12 h-14')}
+                <div>
+                  ${renderBrandWordmark('md')}
+                  <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(INSTITUTE_BRANDING.address)}</div>
+                </div>
+              </div>
+              <div class="text-right">
+                <div class="text-lg font-extrabold text-slate-900">PROFIT & LOSS STATEMENT</div>
+                <div class="text-xs text-slate-500">${escapeHtml(startDate)} to ${escapeHtml(endDate)}</div>
+              </div>
+            </div>
+
+            <div>
+              <h4 class="text-xs font-extrabold uppercase tracking-wider text-emerald-700 mb-2">1. Operating Revenue</h4>
+              <div class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden text-sm">
+                <div class="px-4 py-2.5 flex justify-between"><span>Tuition Fee Collections</span><span class="font-bold">${formatMMK(tuitionRev)}</span></div>
+                <div class="px-4 py-2.5 flex justify-between"><span>Other & Workshop Income</span><span class="font-bold">${formatMMK(otherRev)}</span></div>
+                <div class="px-4 py-3 flex justify-between bg-emerald-50 font-extrabold text-emerald-900"><span>Total Gross Revenue</span><span>${formatMMK(totalRev)}</span></div>
+              </div>
+            </div>
+
+            <div>
+              <h4 class="text-xs font-extrabold uppercase tracking-wider text-rose-700 mb-2">2. Operating Expenses</h4>
+              <div class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden text-sm">
+                ${Object.keys(expByCat).length === 0
+                  ? `<div class="px-4 py-3 text-slate-400">No expenses recorded in this period.</div>`
+                  : Object.entries(expByCat).map(([cat, val]) => `
+                    <div class="px-4 py-2.5 flex justify-between"><span>${escapeHtml(cat)}</span><span class="font-bold">${formatMMK(val)}</span></div>
+                  `).join('')}
+                <div class="px-4 py-3 flex justify-between bg-rose-50 font-extrabold text-rose-900"><span>Total Operating Expenses</span><span>${formatMMK(totalExp)}</span></div>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-xl border-2 ${netProfit >= 0 ? 'border-emerald-600 bg-emerald-50/60 text-emerald-950' : 'border-rose-600 bg-rose-50/60 text-rose-950'} flex items-center justify-between text-base font-extrabold">
+              <span>NET OPERATING ${netProfit >= 0 ? 'PROFIT' : 'LOSS'}</span>
+              <span>${formatMMK(netProfit)}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 13. VIEW 9: VISUAL ANALYTICS
+    // =========================================================================
+    function renderAnalyticsView() {
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
+            <h3 class="font-bold text-slate-900 text-sm mb-4">Revenue vs. Expenses Overview</h3>
+            <div class="h-72"><canvas id="chart-rev-exp"></canvas></div>
+          </div>
+          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
+            <h3 class="font-bold text-slate-900 text-sm mb-4">Student Enrollment by Course</h3>
+            <div class="h-72"><canvas id="chart-course-dist"></canvas></div>
+          </div>
+        </div>
+      `;
+    }
+
+    function initAnalyticsCharts() {
+      const ctx1 = document.getElementById('chart-rev-exp');
+      const ctx2 = document.getElementById('chart-course-dist');
+      if (ctx1 && typeof Chart !== 'undefined') {
+        const totalRev = appState.payments.reduce((s, p) => s + Number(p.amount), 0) + appState.otherIncomes.reduce((s, o) => s + Number(o.amount), 0);
+        const totalExp = appState.expenses.reduce((s, e) => s + Number(e.amount), 0);
+        chartInstances.revExp = new Chart(ctx1, {
+          type: 'bar',
+          data: {
+            labels: ['Collected Revenue', 'Total Expenses'],
+            datasets: [{
+              label: 'MMK',
+              data: [totalRev, totalExp],
+              backgroundColor: ['#10b981', '#f43f5e'],
+              borderRadius: 10
+            }]
+          },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+        });
+      }
+      if (ctx2 && typeof Chart !== 'undefined') {
+        chartInstances.courseDist = new Chart(ctx2, {
+          type: 'doughnut',
+          data: {
+            labels: appState.classes.map(c => `${c.code} (${c.name})`),
+            datasets: [{
+              data: appState.classes.map(c => appState.students.filter(s => s.classId === c.id).length),
+              backgroundColor: appState.classes.map(c => c.color || '#1e3a8a')
+            }]
+          },
+          options: { responsive: true, maintainAspectRatio: false }
+        });
+      }
+    }
+
+    // =========================================================================
+    // 14. STUDENTS TABLE ROWS, A4 ROSTER PRINT/PDF & DELETE STUDENT MODAL
+    // =========================================================================
+    function renderStudentsTableRows(list) {
+      if (list.length === 0) {
+        return `<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400 text-xs">No students match the current filter.</td></tr>`;
+      }
+      return list.map(s => {
+        const cls = appState.classes.find(c => c.id === s.classId);
+        const netFee = getStudentNetFee(s);
+        const paid = getStudentPaidTotal(s.id);
+        const rem = getStudentRemainingCredit(s);
+        return `
+          <tr class="hover:bg-slate-50/90 transition">
+            <td class="px-5 py-3.5">
+              <div class="flex items-center gap-3">
+                ${renderStudentAvatar(s, 'w-9 h-9 text-xs')}
+                <div>
+                  <div class="flex items-center gap-2">
+                    ${renderColorBadge(s.studentCode, cls ? cls.color : '#1e3a8a')}
+                    <button onclick="openStudentProfile('${s.id}')" class="font-bold text-slate-900 hover:text-indigo-600 text-left cursor-pointer">
+                      ${escapeHtml(s.nameEnglish || '—')}
+                    </button>
+                  </div>
+                  <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(s.nameMyanmar || '')}</div>
+                </div>
+              </div>
+            </td>
+            <td class="px-5 py-3.5 font-mono text-xs text-slate-700">${escapeHtml(s.nrc || '—')}</td>
+            <td class="px-5 py-3.5 text-xs">
+              <div class="font-semibold text-slate-800">${escapeHtml(s.phone || '—')}</div>
+              <div class="text-slate-400">Reg: ${escapeHtml(s.registrationDate || '')}</div>
+            </td>
+            <td class="px-5 py-3.5 text-right text-xs">
+              <div class="font-bold text-emerald-600">${formatMMK(paid)}</div>
+              <div class="text-slate-400">of ${formatMMK(netFee)}</div>
+            </td>
+            <td class="px-5 py-3.5 text-right text-xs">
+              <span class="font-extrabold ${rem > 0 ? 'text-amber-600' : 'text-emerald-600'}">${formatMMK(rem)}</span>
+            </td>
+            <td class="px-5 py-3.5 text-right space-x-1 whitespace-nowrap">
+              <button onclick="openStudentProfile('${s.id}')" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white text-xs font-bold transition cursor-pointer">Profile</button>
+              <button onclick="proceedToPaymentForStudent('${s.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white text-xs font-bold transition cursor-pointer">+ Pay</button>
+              <button onclick="openDeleteStudentModal('${s.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white text-xs font-bold transition cursor-pointer">Delete</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function openDeleteStudentModal(studentId) {
+      const stu = appState.students.find(s => s.id === studentId);
+      if (!stu) return;
+      const payCount = appState.payments.filter(p => p.studentId === stu.id).length;
+      openModal(`
+        <div class="p-6 space-y-4">
+          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <h3 class="text-lg font-bold text-rose-700">Delete Student Registration?</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <p class="text-sm text-slate-600">
+            Are you sure you want to delete <strong>${escapeHtml(getStudentDisplayName(stu))} (${escapeHtml(stu.studentCode)})</strong> from the student directory?
+          </p>
+          ${payCount > 0 ? `
+            <label class="flex items-center gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900 cursor-pointer">
+              <input id="del-stu-payments" type="checkbox" checked class="rounded text-rose-600" />
+              <span>Also delete ${payCount} associated tuition payment receipt(s) for this student</span>
+            </label>
+          ` : ''}
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
+            <button type="button" onclick="confirmDeleteStudent('${stu.id}')" class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold cursor-pointer">Yes, Delete Student</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function confirmDeleteStudent(studentId) {
+      const idx = appState.students.findIndex(s => s.id === studentId);
+      if (idx === -1) return;
+      const stu = appState.students.splice(idx, 1)[0];
+      const delPayCb = document.getElementById('del-stu-payments');
+      if (delPayCb && delPayCb.checked) {
+        appState.payments = appState.payments.filter(p => p.studentId !== studentId);
+      }
+      saveState();
+      logActivity('Student Deleted', `Deleted student ${getStudentDisplayName(stu)} (${stu.studentCode})`);
+      closeModal();
+      showToast(`Deleted ${stu.studentCode}`);
+      if (activeRoute === 'student_profile') navigateTo('students');
+      else renderApp();
+    }
+
+    function exportFilteredStudentsCSV() {
+      const rows = getFilteredStudentsList();
+      const csv = [
+        ['Student Code', 'English Name', 'Myanmar Name', 'NRC', 'Phone', 'Reg Date', 'Net Fee', 'Paid', 'Remaining'].join(','),
+        ...rows.map(s => [
+          `"${s.studentCode}"`,
+          `"${(s.nameEnglish || '').replace(/"/g, '""')}"`,
+          `"${(s.nameMyanmar || '').replace(/"/g, '""')}"`,
+          `"${(s.nrc || '').replace(/"/g, '""')}"`,
+          `"${(s.phone || '').replace(/"/g, '""')}"`,
+          `"${s.registrationDate || ''}"`,
+          getStudentNetFee(s),
+          getStudentPaidTotal(s.id),
+          getStudentRemainingCredit(s)
+        ].join(','))
+      ].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `SKILLAid_Students_${getTodayDate()}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function printFilteredStudentsList(asPDF = false) {
+      const rows = getFilteredStudentsList();
+      const cls = studentFilters.classId !== 'ALL' ? appState.classes.find(c => c.id === studentFilters.classId) : null;
+      const batch = cls && studentFilters.batchId !== 'ALL' ? cls.batches.find(b => b.id === studentFilters.batchId) : null;
+      const subtitle = cls
+        ? `${cls.code} — ${cls.name}${batch ? ` • Batch ${batch.code} (${batch.name})` : ''}`
+        : 'All Active Courses & Batches';
+
+      const rosterHtml = `
+        <div class="p-6 bg-white text-slate-900 space-y-5">
+          <div class="border-b-2 border-slate-900 pb-3 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+              ${renderBrandLogoMark('#031862', 'w-12 h-14')}
+              <div>
+                ${renderBrandWordmark('md')}
+                <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(INSTITUTE_BRANDING.address)}</div>
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="text-base font-extrabold text-slate-900">STUDENT BATCH ROSTER</div>
+              <div class="text-xs font-bold text-indigo-700">${escapeHtml(subtitle)}</div>
+              <div class="text-[11px] text-slate-500">Printed: ${getTodayDate()} • Total: ${rows.length}</div>
+            </div>
+          </div>
+
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="border-b-2 border-slate-800 bg-slate-100 text-slate-700 uppercase text-[10px]">
+                <th class="py-2 px-2">#</th>
+                <th class="py-2 px-2">Student ID</th>
+                <th class="py-2 px-2">Name (English / Myanmar)</th>
+                <th class="py-2 px-2">NRC Number</th>
+                <th class="py-2 px-2">Phone</th>
+                <th class="py-2 px-2 text-right">Remaining</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+              ${rows.map((s, i) => {
+                const sCls = appState.classes.find(c => c.id === s.classId);
+                return `
+                  <tr>
+                    <td class="py-2 px-2 text-slate-500">${i + 1}</td>
+                    <td class="py-2 px-2">${renderColorBadge(s.studentCode, sCls ? sCls.color : '#1e3a8a')}</td>
+                    <td class="py-2 px-2 font-bold">${escapeHtml(getStudentDisplayName(s))}</td>
+                    <td class="py-2 px-2 font-mono text-[11px]">${escapeHtml(s.nrc || '—')}</td>
+                    <td class="py-2 px-2">${escapeHtml(s.phone || '—')}</td>
+                    <td class="py-2 px-2 text-right font-bold">${formatMMK(getStudentRemainingCredit(s))}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      if (asPDF) {
+        const tempDiv = document.createElement('div');
+        tempDiv.style.width = '740px';
+        tempDiv.innerHTML = rosterHtml;
+        document.body.appendChild(tempDiv);
+        downloadElementAsPDF(tempDiv, `SKILLAid_Roster_${getTodayDate()}.pdf`, 10);
+        setTimeout(() => tempDiv.remove(), 1200);
+        return;
+      }
+
+      const wrapper = document.getElementById('global-print-wrapper');
+      wrapper.classList.remove('hidden');
+      wrapper.innerHTML = `<div id="printable-area">${rosterHtml}</div>`;
+      window.print();
+      setTimeout(() => { wrapper.classList.add('hidden'); wrapper.innerHTML = ''; }, 500);
+    }
+
+    // =========================================================================
+    // 15. VIEW 10: STAFF, BRANDING UPLOADER & AUDIT LOGS
+    // =========================================================================
+    function renderStaffAuditView() {
+      const { crestUrl, wordmarkUrl } = getCustomBranding();
+      return `
+        <div class="space-y-6">
+          <!-- Institute Logo & Wordmark Uploader -->
+          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+            <div>
+              <h3 class="font-bold text-slate-900 text-base">Institute Logo & Wordmark Typography Uploader</h3>
+              <p class="text-xs text-slate-500">Upload your exact PNG/JPG crest and transparent wordmark to display across the Login Screen, Sidebar, Chrome Tab, Invoices & PDFs.</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                  ${renderBrandLogoMark('#031862', 'w-12 h-14')}
+                  <div>
+                    <div class="text-xs font-bold text-slate-900">Institute Crest Logo</div>
+                    <div class="text-[11px] text-slate-500">${crestUrl ? 'Custom crest active' : 'Using default vector crest'}</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <label class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">
+                    Upload
+                    <input type="file" accept="image/*" onchange="handleUploadBrandAsset('crest', this)" class="hidden" />
+                  </label>
+                  ${crestUrl ? `<button onclick="clearCustomBrandAsset('crest')" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold cursor-pointer">Reset</button>` : ''}
+                </div>
+              </div>
+
+              <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-4">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="bg-slate-900 px-3 py-2 rounded-lg">${renderBrandWordmark('sm', true)}</div>
+                  <div>
+                    <div class="text-xs font-bold text-slate-900">Wordmark Typography (PNG)</div>
+                    <div class="text-[11px] text-slate-500">${wordmarkUrl ? 'Custom transparent PNG active' : 'Using default wordmark'}</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <label class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">
+                    Upload
+                    <input type="file" accept="image/*" onchange="handleUploadBrandAsset('wordmark', this)" class="hidden" />
+                  </label>
+                  ${wordmarkUrl ? `<button onclick="clearCustomBrandAsset('wordmark')" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold cursor-pointer">Reset</button>` : ''}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Staff Accounts Management -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-slate-900 text-base">Staff & Admin User Accounts (${appState.users.length})</h3>
+                <p class="text-xs text-slate-500">Add staff accounts, edit usernames/roles, or change login passwords</p>
+              </div>
+              <div class="flex gap-2">
+                <button onclick="downloadFullBackupJSON()" class="px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-bold cursor-pointer">Download Backup (.json)</button>
+                <button onclick="openAddStaffModal()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">+ Add Staff Account</button>
+              </div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase">
+                  <tr>
+                    <th class="px-5 py-3">Full Name & Position</th>
+                    <th class="px-5 py-3">Username</th>
+                    <th class="px-5 py-3">Role</th>
+                    <th class="px-5 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${appState.users.map(u => `
+                    <tr>
+                      <td class="px-5 py-3.5"><div class="font-bold text-slate-900">${escapeHtml(u.fullName)}</div><div class="text-slate-400">${escapeHtml(u.position || '')}</div></td>
+                      <td class="px-5 py-3.5 font-mono font-bold text-indigo-600">@${escapeHtml(u.username)}</td>
+                      <td class="px-5 py-3.5"><span class="px-2.5 py-0.5 rounded-full font-bold ${u.role === 'admin' ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-700'}">${u.role === 'admin' ? 'Main Admin' : 'Staff'}</span></td>
+                      <td class="px-5 py-3.5 text-right space-x-1.5">
+                        <button onclick="openEditUserModal('${u.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold cursor-pointer">Edit User</button>
+                        <button onclick="openChangePasswordModal('${u.id}')" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold cursor-pointer">Password</button>
+                        ${u.id !== appState.currentUser.id ? `<button onclick="deleteStaffUser('${u.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold cursor-pointer">Delete</button>` : ''}
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Audit Log -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="p-5 border-b border-slate-100 font-bold text-slate-900 text-sm">System Activity & Audit Trail (${(appState.auditLogs || []).length})</div>
+            <div class="divide-y divide-slate-100 max-h-80 overflow-y-auto text-xs">
+              ${(appState.auditLogs || []).slice(0, 60).map(l => `
+                <div class="px-5 py-2.5 flex items-center justify-between gap-4">
+                  <div>
+                    <span class="font-bold text-slate-900">[${escapeHtml(l.action)}]</span>
+                    <span class="text-slate-600 ml-1">${escapeHtml(l.details)}</span>
+                  </div>
+                  <div class="text-slate-400 shrink-0 font-mono text-[11px]">@${escapeHtml(l.username)} • ${escapeHtml(l.timestamp)}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function openAddStaffModal() {
+      openModal(`
+        <div class="p-6">
+          <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+            <h3 class="text-lg font-bold text-slate-900">Create New Staff / Admin Account</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <form onsubmit="handleAdminAddStaff(event)" class="mt-4 space-y-4">
+            <div><label class="block text-xs font-semibold mb-1">Full Name *</label><input id="adm-stf-name" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            <div><label class="block text-xs font-semibold mb-1">Position / Title *</label><input id="adm-stf-pos" type="text" required placeholder="e.g., Front Desk Officer" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="block text-xs font-semibold mb-1">Username *</label><input id="adm-stf-user" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Password *</label><input id="adm-stf-pass" type="text" required minlength="4" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">System Role</label>
+              <select id="adm-stf-role" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                <option value="staff">Staff (Admissions, Invoices, Inventory & Expenses)</option>
+                <option value="admin">Main Admin (Full Access + P&L, Analytics & Audit Logs)</option>
+              </select>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold cursor-pointer">Create Account</button>
+            </div>
+          </form>
+        </div>
+      `);
+    }
+
+    function handleAdminAddStaff(e) {
+      e.preventDefault();
+      const username = document.getElementById('adm-stf-user').value.trim();
+      if (appState.users.some(u => u.username.toLowerCase() === username.toLowerCase())) {
+        showToast('Username already exists!', 'error');
+        return;
+      }
+      const u = {
+        id: 'u_' + Date.now(),
+        fullName: document.getElementById('adm-stf-name').value.trim(),
+        position: document.getElementById('adm-stf-pos').value.trim(),
+        username,
+        password: document.getElementById('adm-stf-pass').value,
+        role: document.getElementById('adm-stf-role').value,
+        createdAt: getNowTimestamp().slice(0, 16)
+      };
+      appState.users.push(u);
+      saveState();
+      logActivity('Staff Added', `Admin created account for ${u.fullName} (@${u.username})`);
+      closeModal();
+      showToast(`Created @${u.username}`);
+      renderApp();
+    }
+
+    function openEditUserModal(userId) {
+      const u = appState.users.find(usr => usr.id === userId);
+      if (!u) return;
+      openModal(`
+        <div class="p-6">
+          <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+            <h3 class="text-lg font-bold text-slate-900">Edit User Account (@${escapeHtml(u.username)})</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <form onsubmit="handleEditUser(event, '${u.id}')" class="mt-4 space-y-4">
+            <div><label class="block text-xs font-semibold mb-1">Full Name *</label><input id="ed-usr-name" type="text" required value="${escapeHtml(u.fullName)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            <div><label class="block text-xs font-semibold mb-1">Position / Title *</label><input id="ed-usr-pos" type="text" required value="${escapeHtml(u.position || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            <div><label class="block text-xs font-semibold mb-1">Login Username *</label><input id="ed-usr-user" type="text" required value="${escapeHtml(u.username)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono" /></div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">System Role</label>
+              <select id="ed-usr-role" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                <option value="staff" ${u.role === 'staff' ? 'selected' : ''}>Staff</option>
+                <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Main Admin</option>
+              </select>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold cursor-pointer">Save Changes</button>
+            </div>
+          </form>
+        </div>
+      `);
+    }
+
+    function handleEditUser(e, userId) {
+      e.preventDefault();
+      const u = appState.users.find(usr => usr.id === userId);
+      if (!u) return;
+      const newUsername = document.getElementById('ed-usr-user').value.trim();
+      if (appState.users.some(other => other.id !== userId && other.username.toLowerCase() === newUsername.toLowerCase())) {
+        showToast('That username is already taken.', 'error');
+        return;
+      }
+      u.fullName = document.getElementById('ed-usr-name').value.trim();
+      u.position = document.getElementById('ed-usr-pos').value.trim();
+      u.username = newUsername;
+      u.role = document.getElementById('ed-usr-role').value;
+      saveState();
+      logActivity('User Updated', `Updated account details for ${u.fullName} (@${u.username})`);
+      closeModal();
+      showToast('User details updated!');
+      initAppShell();
+    }
+
+    function openChangePasswordModal(userId) {
+      const u = appState.users.find(usr => usr.id === userId);
+      if (!u) return;
+      openModal(`
+        <div class="p-6">
+          <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+            <h3 class="text-lg font-bold text-slate-900">Change Password (@${escapeHtml(u.username)})</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <form onsubmit="handleChangePassword(event, '${u.id}')" class="mt-4 space-y-4">
+            <div><label class="block text-xs font-semibold mb-1">New Password *</label><input id="new-user-pass" type="text" required minlength="4" placeholder="Enter new password" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-amber-600 text-white text-sm font-semibold cursor-pointer">Update Password</button>
+            </div>
+          </form>
+        </div>
+      `);
+    }
+
+    function deleteStaffUser(userId) {
+      const idx = appState.users.findIndex(u => u.id === userId);
+      if (idx === -1) return;
+      const removed = appState.users.splice(idx, 1)[0];
+      saveState();
+      logActivity('Staff Deleted', `Removed user account @${removed.username}`);
+      showToast(`Removed @${removed.username}`);
+      renderApp();
+    }
+
+    function downloadFullBackupJSON() {
+      const cleanCopy = { ...appState, currentUser: null };
+      const blob = new Blob([JSON.stringify(cleanCopy, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `SKILLAid_Full_Backup_${getTodayDate()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // =========================================================================
+    // 16. INITIALIZATION ON PAGE LOAD
+    // =========================================================================
+    window.onload = function () {
+      const savedUserId = sessionStorage.getItem(SESSION_USER_KEY);
+      if (savedUserId) {
+        const found = appState.users.find(u => u.id === savedUserId);
+        if (found) appState.currentUser = found;
+      }
+      initAppShell();
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+      if (typeof window.initFirebaseCloudSync === 'function') {
+        window.initFirebaseCloudSync();
+      }
+    };
+  </script>
+</body>
+</html>
