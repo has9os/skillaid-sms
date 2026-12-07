@@ -2050,6 +2050,10 @@
           </div>
 
           <div>
+            <label class="block font-bold text-slate-600 mb-1">Residential Address</label>
+            <input type="text" id="edit-stu-address" value="${escapeHtml(stu.address)}" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-2xl bg-indigo-50/70 border border-indigo-200">
             <div>
               <label class="block font-bold text-indigo-900 mb-1">Course Fee (MMK)</label>
@@ -4151,45 +4155,94 @@
         return;
       }
 
+      showToast('Generating A4 PDF...', 'info');
+
       const runPdf = () => {
         if (typeof html2pdf === 'undefined') {
           window.print();
           printBox.innerHTML = '';
           return;
         }
-        const offscreenHost = document.createElement('div');
-        offscreenHost.style.position = 'fixed';
-        offscreenHost.style.left = '-10000px';
-        offscreenHost.style.top = '0';
-        offscreenHost.style.width = '190mm';
-        offscreenHost.style.background = '#ffffff';
-        offscreenHost.innerHTML = htmlContent;
-        document.body.appendChild(offscreenHost);
 
-        html2pdf()
-          .set({
-            margin: 8,
-            filename: pdfFilename,
-            image: { type: 'jpeg', quality: 0.96 },
-            html2canvas: { scale: 2, useCORS: true },
-            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-          })
-          .from(offscreenHost)
-          .save()
-          .then(() => {
-            offscreenHost.remove();
-            printBox.innerHTML = '';
-          })
-          .catch(() => {
-            offscreenHost.remove();
-            printBox.innerHTML = '';
+        // Create an in-viewport overlay so html2canvas captures visible pixels cleanly on both Windows & Mobile
+        const overlay = document.createElement('div');
+        overlay.style.position = 'fixed';
+        overlay.style.inset = '0';
+        overlay.style.zIndex = '99999';
+        overlay.style.background = 'rgba(15, 23, 42, 0.72)';
+        overlay.style.display = 'flex';
+        overlay.style.alignItems = 'flex-start';
+        overlay.style.justifyContent = 'center';
+        overlay.style.overflow = 'auto';
+        overlay.style.padding = '16px';
+
+        const offscreenHost = document.createElement('div');
+        offscreenHost.style.width = '794px';
+        offscreenHost.style.minHeight = '1040px';
+        offscreenHost.style.background = '#ffffff';
+        offscreenHost.style.color = '#0f172a';
+        offscreenHost.style.padding = '12px';
+        offscreenHost.style.boxSizing = 'border-box';
+        offscreenHost.innerHTML = htmlContent;
+
+        // Normalize millimeter-based A4 receipt heights into exact px for html2canvas
+        const dualSheet = offscreenHost.querySelector('.a4-dual-receipt-sheet');
+        if (dualSheet) {
+          dualSheet.style.height = '1020px';
+          dualSheet.style.maxWidth = '100%';
+          dualSheet.querySelectorAll('.a5-receipt-half').forEach(half => {
+            half.style.height = '486px';
           });
+          const cutLine = dualSheet.querySelector('.a4-cut-line');
+          if (cutLine) cutLine.style.height = '32px';
+        }
+
+        overlay.appendChild(offscreenHost);
+        document.body.appendChild(overlay);
+
+        requestAnimationFrame(() => {
+          setTimeout(() => {
+            html2pdf()
+              .set({
+                margin: [6, 6, 6, 6],
+                filename: pdfFilename,
+                image: { type: 'jpeg', quality: 0.96 },
+                html2canvas: {
+                  scale: 2,
+                  useCORS: true,
+                  backgroundColor: '#ffffff',
+                  logging: false,
+                  scrollX: 0,
+                  scrollY: 0,
+                  windowWidth: 830
+                },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+              })
+              .from(offscreenHost)
+              .save()
+              .then(() => {
+                overlay.remove();
+                printBox.innerHTML = '';
+                showToast('PDF downloaded!');
+              })
+              .catch((err) => {
+                console.warn('PDF export fallback to print:', err);
+                overlay.remove();
+                window.print();
+                printBox.innerHTML = '';
+              });
+          }, 180);
+        });
       };
 
       if (typeof html2pdf === 'undefined') {
         const s = document.createElement('script');
         s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
         s.onload = runPdf;
+        s.onerror = () => {
+          window.print();
+          printBox.innerHTML = '';
+        };
         document.head.appendChild(s);
       } else {
         runPdf();
@@ -4474,19 +4527,95 @@
       renderApp();
     }
 
+    function openEditCategoryModal(stateKey, idx) {
+      const list = appState[stateKey];
+      if (!list || !list[idx]) return;
+      const item = list[idx];
+      const currentName = typeof item === 'string' ? item : item.name;
+      const currentColor = typeof item === 'object' && item.color ? item.color : '#1e3a8a';
+
+      const labels = {
+        paymentMethods: 'Payment Method',
+        incomeCategories: 'Other Income Category',
+        expenseCategories: 'Expense Category',
+        inventoryCategories: 'Inventory Category'
+      };
+      const titleLabel = labels[stateKey] || 'Category';
+
+      openModal(`
+        <div class="px-6 py-4 bg-[#031862] text-white flex items-center justify-between">
+          <h3 class="text-base font-extrabold">Edit ${escapeHtml(titleLabel)}</h3>
+          <button onclick="closeModal()" class="text-white/70 hover:text-white text-xl cursor-pointer">&times;</button>
+        </div>
+        <form onsubmit="saveEditedCategoryItem(event, '${stateKey}', ${idx})" class="p-6 space-y-4 text-xs">
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">Name *</label>
+            <input type="text" id="edit-cat-item-name" value="${escapeHtml(currentName)}" required
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-600 mb-1.5">Color Swatch *</label>
+            ${renderColorSwatchPicker('edit-cat-item-color', currentColor)}
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Cancel</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">Save Changes</button>
+          </div>
+        </form>
+      `, 'max-w-md');
+    }
+
+    function saveEditedCategoryItem(e, stateKey, idx) {
+      e.preventDefault();
+      const list = appState[stateKey];
+      if (!list || !list[idx]) return;
+      const oldItem = list[idx];
+      const oldName = typeof oldItem === 'string' ? oldItem : oldItem.name;
+      const newName = document.getElementById('edit-cat-item-name').value.trim();
+      const newColor = document.getElementById('edit-cat-item-color').value || '#1e3a8a';
+      if (!newName) return;
+
+      list[idx] = { name: newName, color: newColor };
+
+      // Propagate renamed category/method across existing records
+      if (oldName !== newName) {
+        if (stateKey === 'paymentMethods') {
+          (appState.payments || []).forEach(p => { if (p.method === oldName) p.method = newName; });
+          (appState.otherIncome || []).forEach(o => { if (o.method === oldName) o.method = newName; });
+          (appState.expenses || []).forEach(ex => { if (ex.method === oldName) ex.method = newName; });
+        } else if (stateKey === 'incomeCategories') {
+          (appState.otherIncome || []).forEach(o => { if (o.category === oldName) o.category = newName; });
+        } else if (stateKey === 'expenseCategories') {
+          (appState.expenses || []).forEach(ex => { if (ex.category === oldName) ex.category = newName; });
+        } else if (stateKey === 'inventoryCategories') {
+          (appState.inventory || []).forEach(iv => { if (iv.category === oldName) iv.category = newName; });
+        }
+      }
+
+      addAuditLog('Updated Category', `${oldName} → ${newName}`);
+      saveState();
+      closeModal();
+      showToast('Updated successfully!');
+      renderApp();
+    }
+
     function renderCategoryManagerCard(title, stateKey, prefix) {
       const list = appState[stateKey] || [];
       return `
         <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3 text-xs">
-          <div class="font-extrabold text-slate-900">${escapeHtml(title)}</div>
+          <div class="flex items-center justify-between">
+            <div class="font-extrabold text-slate-900">${escapeHtml(title)}</div>
+            <span class="text-[10px] text-slate-400 font-semibold">Click any badge to edit</span>
+          </div>
           <div class="flex flex-wrap gap-1.5">
             ${list.map((item, idx) => {
               const name = typeof item === 'string' ? item : item.name;
               const color = typeof item === 'object' && item.color ? item.color : '#1e3a8a';
               return `
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold" style="background-color:${color}14; border-color:${color}40; color:${color};">
-                  <span>${escapeHtml(name)}</span>
-                  <button type="button" onclick="deleteCategoryItem('${stateKey}', ${idx})" class="hover:text-rose-600 font-extrabold cursor-pointer">&times;</button>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition hover:shadow-xs" style="background-color:${color}14; border-color:${color}40; color:${color};">
+                  <button type="button" onclick="openEditCategoryModal('${stateKey}', ${idx})" title="Edit name or color" class="hover:underline cursor-pointer text-left">${escapeHtml(name)}</button>
+                  <button type="button" onclick="openEditCategoryModal('${stateKey}', ${idx})" title="Edit" class="opacity-70 hover:opacity-100 cursor-pointer text-[10px]">&#9998;</button>
+                  <button type="button" onclick="deleteCategoryItem('${stateKey}', ${idx})" title="Delete" class="hover:text-rose-600 font-extrabold cursor-pointer">&times;</button>
                 </span>
               `;
             }).join('')}
