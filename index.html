@@ -52,6 +52,11 @@
       color: #0f172a;
     }
 
+    input, textarea, select {
+      caret-color: #0f172a !important;
+      color: #0f172a;
+    }
+
     ::-webkit-scrollbar {
       width: 6px;
       height: 6px;
@@ -948,7 +953,7 @@
     let auditFilters = { user: 'ALL', action: 'ALL' };
     let expenseFilter = { preset: 'this_month', ...getCurrentMonthBounds(), category: 'ALL' };
     let revenueFilter = { preset: 'this_month', ...getCurrentMonthBounds(), category: 'ALL' };
-    let pnlFilter = { startDate: '2026-09-01', endDate: '2026-12-31' };
+    let pnlFilter = { preset: 'all_time', startDate: '', endDate: '' };
     let analyticsFilter = {
       preset: 'all_time',
       startDate: '',
@@ -1540,6 +1545,44 @@
       dashboardFilter.startDate = bounds.startDate;
       dashboardFilter.endDate = bounds.endDate;
       renderApp();
+    }
+
+    function setFilterPreset(filterObj, preset) {
+      filterObj.preset = preset;
+      const bounds = computePresetBounds(preset, filterObj.startDate, filterObj.endDate);
+      filterObj.startDate = bounds.startDate;
+      filterObj.endDate = bounds.endDate;
+      renderApp();
+    }
+
+    function renderTimelinePresetBar(filterObj, filterVarName) {
+      const presets = [
+        { id: 'all_time', label: 'All Time' },
+        { id: 'this_month', label: 'This Month' },
+        { id: 'last_month', label: 'Last Month' },
+        { id: 'this_year', label: 'This Year' },
+        { id: 'custom', label: 'Custom' }
+      ];
+      return `
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Timeline:</span>
+          <div class="bg-slate-100 p-1 rounded-xl inline-flex flex-wrap gap-1">
+            ${presets.map(p => `
+              <button type="button" onclick="setFilterPreset(${filterVarName}, '${p.id}')"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${filterObj.preset === p.id ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+                ${p.label}
+              </button>
+            `).join('')}
+          </div>
+          <input type="date" value="${escapeHtml(filterObj.startDate || '')}"
+            onchange="${filterVarName}.preset='custom'; ${filterVarName}.startDate=this.value; renderApp()"
+            class="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold bg-white" />
+          <span class="text-slate-400 text-xs">to</span>
+          <input type="date" value="${escapeHtml(filterObj.endDate || '')}"
+            onchange="${filterVarName}.preset='custom'; ${filterVarName}.endDate=this.value; renderApp()"
+            class="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold bg-white" />
+        </div>
+      `;
     }
 
     function renderDashboardView() {
@@ -2155,6 +2198,107 @@
       navigateTo('students');
     }
 
+    function openAddClassModal() {
+      openModal(`
+        <div class="p-6">
+          <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+            <h3 class="text-lg font-bold text-slate-900">Create New Course / Class</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <form onsubmit="handleAddClass(event)" class="mt-4 space-y-4">
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="block text-xs font-semibold mb-1">Class Short Code *</label><input id="new-cls-code" type="text" required placeholder="e.g., CP or CN" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono uppercase" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Duration</label><input id="new-cls-dur" type="text" placeholder="e.g., 3 Months" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            </div>
+            <div><label class="block text-xs font-semibold mb-1">Course Name *</label><input id="new-cls-name" type="text" required placeholder="e.g., Basic Pharmacology Course" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            <div><label class="block text-xs font-semibold mb-1">Default Tuition Fee (MMK) *</label><input id="new-cls-fee" type="number" required min="0" value="400000" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" /></div>
+            <div><label class="block text-xs font-semibold mb-1">Class Color</label>${renderColorPickerWidget('new-cls-color', '#1e3a8a')}</div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold cursor-pointer">Create Class</button>
+            </div>
+          </form>
+        </div>
+      `);
+    }
+
+    function handleAddClass(e) {
+      e.preventDefault();
+      const code = document.getElementById('new-cls-code').value.trim();
+      const name = document.getElementById('new-cls-name').value.trim();
+      const duration = document.getElementById('new-cls-dur').value.trim();
+      const defaultFee = Number(document.getElementById('new-cls-fee').value) || 0;
+      const color = document.getElementById('new-cls-color').value || '#1e3a8a';
+      appState.classes.push({
+        id: 'cls_' + Date.now(),
+        code,
+        name,
+        duration,
+        defaultFee,
+        color,
+        batches: []
+      });
+      saveState();
+      logActivity('Class Created', `Added new class ${code} — ${name}`);
+      closeModal();
+      showToast(`Class ${code} created!`);
+      renderApp();
+    }
+
+    function openAddBatchModal() {
+      const firstCls = appState.classes[0];
+      openModal(`
+        <div class="p-6">
+          <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+            <h3 class="text-lg font-bold text-slate-900">Create New Intake Batch</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <form onsubmit="handleAddBatch(event)" class="mt-4 space-y-4">
+            <div>
+              <label class="block text-xs font-semibold mb-1">Select Course / Class *</label>
+              <select id="new-bat-cls" onchange="const c=appState.classes.find(x=>x.id===this.value); if(c) document.getElementById('new-bat-fee').value=c.defaultFee;" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                ${appState.classes.map(c => `<option value="${c.id}">${escapeHtml(c.code)} — ${escapeHtml(c.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="block text-xs font-semibold mb-1">Batch Number *</label><input id="new-bat-code" type="text" required placeholder="e.g., 03" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Start Date</label><input id="new-bat-start" type="date" value="${getTodayDate()}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            </div>
+            <div><label class="block text-xs font-semibold mb-1">Batch Schedule / Label *</label><input id="new-bat-name" type="text" required placeholder="e.g., Batch 03 (Weekend Morning)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            <div><label class="block text-xs font-semibold mb-1">Batch Tuition Fee (MMK) *</label><input id="new-bat-fee" type="number" required min="0" value="${firstCls ? firstCls.defaultFee : 400000}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" /></div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold cursor-pointer">Create Batch</button>
+            </div>
+          </form>
+        </div>
+      `);
+    }
+
+    function handleAddBatch(e) {
+      e.preventDefault();
+      const classId = document.getElementById('new-bat-cls').value;
+      const cls = appState.classes.find(c => c.id === classId);
+      if (!cls) return;
+      const code = document.getElementById('new-bat-code').value.trim();
+      const name = document.getElementById('new-bat-name').value.trim();
+      const startDate = document.getElementById('new-bat-start').value;
+      const fee = Number(document.getElementById('new-bat-fee').value) || 0;
+      cls.batches.push({
+        id: 'b_' + Date.now(),
+        code,
+        name,
+        startDate,
+        fee,
+        createdAt: new Date().toISOString()
+      });
+      saveState();
+      logActivity('Batch Created', `Added ${cls.code} Batch ${code} (${name})`);
+      closeModal();
+      showToast(`Batch ${code} created!`);
+      renderApp();
+    }
+
     function renderClassesView() {
       return `
         <div class="space-y-6">
@@ -2185,26 +2329,31 @@
                     <div class="text-right shrink-0">
                       <div class="text-xs text-slate-400">Default Fee</div>
                       <div class="font-extrabold text-sm text-slate-900">${formatMMK(cls.defaultFee)}</div>
+                      ${appState.currentUser && appState.currentUser.role === 'admin' ? `
+                        <button onclick="openEditClassModal('${cls.id}')" class="mt-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-800 text-[11px] font-bold transition cursor-pointer">Edit Class</button>
+                      ` : ''}
                     </div>
                   </div>
                   <div class="divide-y divide-slate-100">
                     ${latestBatches.length === 0 ? `<div class="p-5 text-xs text-slate-400">No batches created yet.</div>` : latestBatches.map(b => {
                       const count = appState.students.filter(s => s.classId === cls.id && s.batchId === b.id).length;
                       return `
-                        <button type="button" onclick="openBatchStudentList('${cls.id}', '${b.id}')"
-                          class="w-full px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-indigo-50/70 text-left transition group cursor-pointer">
-                          <div>
+                        <div class="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-indigo-50/70 transition group">
+                          <button type="button" onclick="openBatchStudentList('${cls.id}', '${b.id}')" class="flex-1 text-left cursor-pointer">
                             <div class="font-bold text-sm text-slate-900 group-hover:text-indigo-700 transition">
                               Batch ${escapeHtml(b.code)} — ${escapeHtml(b.name)}
                             </div>
                             <div class="text-xs text-slate-500">Starts: ${escapeHtml(b.startDate || 'TBD')} • Fee: ${formatMMK(b.fee)}</div>
-                          </div>
+                          </button>
                           <div class="flex items-center gap-2 shrink-0">
-                            <span class="px-2.5 py-1 rounded-full bg-slate-100 group-hover:bg-indigo-600 group-hover:text-white text-slate-700 text-xs font-bold transition">
+                            ${appState.currentUser && appState.currentUser.role === 'admin' ? `
+                              <button type="button" onclick="openEditBatchModal('${cls.id}', '${b.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-amber-100 text-slate-700 hover:text-amber-900 text-xs font-bold transition cursor-pointer">Edit</button>
+                            ` : ''}
+                            <button type="button" onclick="openBatchStudentList('${cls.id}', '${b.id}')" class="px-2.5 py-1 rounded-full bg-slate-100 group-hover:bg-indigo-600 group-hover:text-white text-slate-700 text-xs font-bold transition cursor-pointer">
                               ${count} Student${count === 1 ? '' : 's'} →
-                            </span>
+                            </button>
                           </div>
-                        </button>
+                        </div>
                       `;
                     }).join('')}
                   </div>
@@ -2216,304 +2365,346 @@
       `;
     }
 
-    function openAddClassModal() {
-      openModal(`
-        <div class="p-6">
-          <div class="flex items-center justify-between pb-4 border-b border-slate-100">
-            <h3 class="text-lg font-bold text-slate-900">Create New Course / Class</h3>
-            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
-          </div>
-          <form onsubmit="handleAddClass(event)" class="mt-4 space-y-4">
-            <div class="grid grid-cols-2 gap-3">
-              <div><label class="block text-xs font-semibold mb-1">Class Short Code *</label><input id="cls-new-code" type="text" required placeholder="e.g., FA" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono uppercase" /></div>
-              <div><label class="block text-xs font-semibold mb-1">Duration</label><input id="cls-new-dur" type="text" value="3 Months" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
-            </div>
-            <div><label class="block text-xs font-semibold mb-1">Course Name *</label><input id="cls-new-name" type="text" required placeholder="e.g., First Aid & Emergency Care" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
-            <div><label class="block text-xs font-semibold mb-1">Default Tuition Fee (MMK) *</label><input id="cls-new-fee" type="number" required min="0" value="350000" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" /></div>
-            <div><label class="block text-xs font-semibold mb-1">Class Color</label>${renderColorPickerWidget('cls-new-color', '#1e3a8a')}</div>
-            <div class="flex justify-end gap-2 pt-2">
-              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
-              <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold cursor-pointer">Create Class</button>
-            </div>
-          </form>
-        </div>
-      `);
-    }
-
-    function handleAddClass(e) {
-      e.preventDefault();
-      appState.classes.push({
-        id: 'cls_' + Date.now(),
-        code: document.getElementById('cls-new-code').value.trim(),
-        name: document.getElementById('cls-new-name').value.trim(),
-        duration: document.getElementById('cls-new-dur').value.trim(),
-        defaultFee: Number(document.getElementById('cls-new-fee').value) || 0,
-        color: document.getElementById('cls-new-color').value || '#1e3a8a',
-        batches: []
-      });
-      saveState();
-      closeModal();
-      showToast('New class created!');
-      renderApp();
-    }
-
-    function openAddBatchModal() {
-      openModal(`
-        <div class="p-6">
-          <div class="flex items-center justify-between pb-4 border-b border-slate-100">
-            <h3 class="text-lg font-bold text-slate-900">Create New Intake Batch</h3>
-            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
-          </div>
-          <form onsubmit="handleAddBatch(event)" class="mt-4 space-y-4">
-            <div>
-              <label class="block text-xs font-semibold mb-1">Select Course *</label>
-              <select id="bat-cls-id" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
-                ${appState.classes.map(c => `<option value="${c.id}">${escapeHtml(c.code)} — ${escapeHtml(c.name)}</option>`).join('')}
-              </select>
-            </div>
-            <div class="grid grid-cols-2 gap-3">
-              <div><label class="block text-xs font-semibold mb-1">Batch Number *</label><input id="bat-code" type="text" required placeholder="03" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono" /></div>
-              <div><label class="block text-xs font-semibold mb-1">Start Date</label><input id="bat-start" type="date" value="${getTodayDate()}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
-            </div>
-            <div><label class="block text-xs font-semibold mb-1">Batch Schedule / Label *</label><input id="bat-name" type="text" required placeholder="e.g., Batch 03 (Weekend)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
-            <div><label class="block text-xs font-semibold mb-1">Tuition Fee (MMK) *</label><input id="bat-fee" type="number" required min="0" value="400000" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" /></div>
-            <div class="flex justify-end gap-2 pt-2">
-              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
-              <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold cursor-pointer">Create Batch</button>
-            </div>
-          </form>
-        </div>
-      `);
-    }
-
-    function handleAddBatch(e) {
-      e.preventDefault();
-      const cls = appState.classes.find(c => c.id === document.getElementById('bat-cls-id').value);
+    function openEditClassModal(classId) {
+      const cls = appState.classes.find(c => c.id === classId);
       if (!cls) return;
-      cls.batches.push({
-        id: 'b_' + Date.now(),
-        code: document.getElementById('bat-code').value.trim(),
-        name: document.getElementById('bat-name').value.trim(),
-        startDate: document.getElementById('bat-start').value,
-        fee: Number(document.getElementById('bat-fee').value) || 0,
-        createdAt: new Date().toISOString()
-      });
+      openModal(`
+        <div class="p-6">
+          <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+            <h3 class="text-lg font-bold text-slate-900">Edit Course / Class (${escapeHtml(cls.code)})</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <form onsubmit="handleEditClass(event, '${cls.id}')" class="mt-4 space-y-4">
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="block text-xs font-semibold mb-1">Class Short Code *</label><input id="ed-cls-code" type="text" required value="${escapeHtml(cls.code)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono uppercase" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Duration</label><input id="ed-cls-dur" type="text" value="${escapeHtml(cls.duration || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            </div>
+            <div><label class="block text-xs font-semibold mb-1">Course Name *</label><input id="ed-cls-name" type="text" required value="${escapeHtml(cls.name)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            <div><label class="block text-xs font-semibold mb-1">Default Tuition Fee (MMK) *</label><input id="ed-cls-fee" type="number" required min="0" value="${Number(cls.defaultFee) || 0}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" /></div>
+            <div><label class="block text-xs font-semibold mb-1">Class Color</label>${renderColorPickerWidget('ed-cls-color', cls.color || '#1e3a8a')}</div>
+            <div class="flex items-center justify-between pt-2">
+              <button type="button" onclick="deleteClassRecord('${cls.id}')" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white text-xs font-bold cursor-pointer">Delete Class</button>
+              <div class="flex gap-2">
+                <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
+                <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold cursor-pointer">Save Changes</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      `);
+    }
+
+    function handleEditClass(e, classId) {
+      e.preventDefault();
+      const cls = appState.classes.find(c => c.id === classId);
+      if (!cls) return;
+      cls.code = document.getElementById('ed-cls-code').value.trim();
+      cls.duration = document.getElementById('ed-cls-dur').value.trim();
+      cls.name = document.getElementById('ed-cls-name').value.trim();
+      cls.defaultFee = Number(document.getElementById('ed-cls-fee').value) || 0;
+      cls.color = document.getElementById('ed-cls-color').value || '#1e3a8a';
       saveState();
+      logActivity('Class Updated', `Updated class ${cls.code} — ${cls.name}`);
       closeModal();
-      showToast('Batch added!');
+      showToast('Class information updated!');
       renderApp();
     }
 
-    // =========================================================================
-    // 8. VIEW 4: INVOICE MAKER & OTHER INCOME
-    // =========================================================================
-    function downloadElementAsPDF(el, filename, marginMm = 10) {
-      if (typeof html2pdf === 'undefined') {
-        showToast('PDF generator still loading, please try again.', 'error');
+    function deleteClassRecord(classId) {
+      const hasStudents = appState.students.some(s => s.classId === classId);
+      if (hasStudents) {
+        showToast('Cannot delete class that still has enrolled students.', 'error');
         return;
       }
-      html2pdf().set({
-        margin: marginMm,
-        filename: filename || 'SKILLAid_Document.pdf',
-        image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-      }).from(el).save();
+      const idx = appState.classes.findIndex(c => c.id === classId);
+      if (idx !== -1) {
+        const removed = appState.classes.splice(idx, 1)[0];
+        saveState();
+        logActivity('Class Deleted', `Deleted class ${removed.code} — ${removed.name}`);
+        showToast('Class deleted.');
+      }
+      closeModal();
+      renderApp();
     }
 
-    function downloadCurrentPrintableAreaAsPDF(filename, marginMm = 6) {
-      const el = document.getElementById('printable-area');
-      if (!el) return;
-      downloadElementAsPDF(el, filename, marginMm);
+    function openEditBatchModal(classId, batchId) {
+      const cls = appState.classes.find(c => c.id === classId);
+      const batch = cls ? cls.batches.find(b => b.id === batchId) : null;
+      if (!cls || !batch) return;
+      openModal(`
+        <div class="p-6">
+          <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+            <h3 class="text-lg font-bold text-slate-900">Edit Batch (${escapeHtml(cls.code)} Batch ${escapeHtml(batch.code)})</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <form onsubmit="handleEditBatch(event, '${cls.id}', '${batch.id}')" class="mt-4 space-y-4">
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="block text-xs font-semibold mb-1">Batch Number *</label><input id="ed-bat-code" type="text" required value="${escapeHtml(batch.code)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Start Date</label><input id="ed-bat-start" type="date" value="${escapeHtml(batch.startDate || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            </div>
+            <div><label class="block text-xs font-semibold mb-1">Batch Schedule / Label *</label><input id="ed-bat-name" type="text" required value="${escapeHtml(batch.name)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            <div><label class="block text-xs font-semibold mb-1">Tuition Fee (MMK) *</label><input id="ed-bat-fee" type="number" required min="0" value="${Number(batch.fee) || 0}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" /></div>
+            <div class="flex items-center justify-between pt-2">
+              <button type="button" onclick="deleteBatchRecord('${cls.id}', '${batch.id}')" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white text-xs font-bold cursor-pointer">Delete Batch</button>
+              <div class="flex gap-2">
+                <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
+                <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold cursor-pointer">Save Batch</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      `);
     }
 
-    function buildSingleHalfA4ReceiptHtml(data, copyLabel, suffix = '') {
-      const idAttr = (base) => suffix ? `id="${base}-${suffix}"` : '';
+    function handleEditBatch(e, classId, batchId) {
+      e.preventDefault();
+      const cls = appState.classes.find(c => c.id === classId);
+      const batch = cls ? cls.batches.find(b => b.id === batchId) : null;
+      if (!batch) return;
+      batch.code = document.getElementById('ed-bat-code').value.trim();
+      batch.startDate = document.getElementById('ed-bat-start').value;
+      batch.name = document.getElementById('ed-bat-name').value.trim();
+      batch.fee = Number(document.getElementById('ed-bat-fee').value) || 0;
+      saveState();
+      logActivity('Batch Updated', `Updated ${cls.code} Batch ${batch.code} (${batch.name})`);
+      closeModal();
+      showToast('Batch updated!');
+      renderApp();
+    }
+
+    function deleteBatchRecord(classId, batchId) {
+      const hasStudents = appState.students.some(s => s.batchId === batchId);
+      if (hasStudents) {
+        showToast('Cannot delete batch that still has enrolled students.', 'error');
+        return;
+      }
+      const cls = appState.classes.find(c => c.id === classId);
+      if (cls) {
+        const idx = cls.batches.findIndex(b => b.id === batchId);
+        if (idx !== -1) {
+          const removed = cls.batches.splice(idx, 1)[0];
+          saveState();
+          logActivity('Batch Deleted', `Deleted ${cls.code} Batch ${removed.code}`);
+          showToast('Batch deleted.');
+        }
+      }
+      closeModal();
+      renderApp();
+    }
+
+    // =========================================================================
+    // 15. VIEW 8: INVOICE MAKER (2-UP VERTICAL A4) & OTHER INCOME
+    // =========================================================================
+    function buildSingleHalfA4ReceiptHtml(data, copyLabel) {
       return `
-        <div class="bg-white rounded-xl border border-slate-200 p-4 text-slate-900 flex flex-col justify-between" style="height: 130mm; box-sizing: border-box;">
-          <div>
-            <!-- Header -->
-            <div class="border-b-2 border-slate-900 pb-2.5 flex items-start justify-between gap-3">
-              <div class="flex items-center gap-2.5">
-                ${renderBrandLogoMark('#031862', 'w-10 h-11')}
-                <div>
-                  ${renderBrandWordmark('sm')}
-                  <div class="text-[10px] text-slate-500 mt-0.5 leading-tight">${escapeHtml(INSTITUTE_BRANDING.address)}</div>
-                  <div class="text-[10px] text-slate-500 leading-tight">Tel: ${escapeHtml(INSTITUTE_BRANDING.phone)}</div>
-                </div>
-              </div>
-              <div class="text-right shrink-0">
-                <div class="inline-block px-2 py-0.5 rounded bg-slate-900 text-white text-[9px] font-extrabold tracking-wider uppercase mb-1">${escapeHtml(copyLabel)}</div>
-                <div class="text-sm font-extrabold tracking-tight text-slate-900 leading-none">OFFICIAL RECEIPT</div>
-                <div ${idAttr('prev-inv-no')} class="font-mono text-[11px] font-bold text-indigo-600 mt-0.5">${escapeHtml(data.invoiceNo)}</div>
-                <div ${idAttr('prev-inv-date')} class="text-[10px] text-slate-500">Date: ${escapeHtml(data.date)}</div>
-              </div>
-            </div>
-
-            <!-- Student Info -->
-            <div class="grid grid-cols-2 gap-3 my-2.5 text-[11px] bg-slate-50 px-3 py-2 rounded-lg border border-slate-200/80">
+        <div class="p-4 border border-slate-300 rounded-xl bg-white text-slate-900 space-y-2.5">
+          <!-- Header -->
+          <div class="flex items-start justify-between border-b-2 border-slate-900 pb-2.5 gap-3">
+            <div class="flex items-center gap-2.5">
+              ${renderBrandLogoMark('#031862', 'w-11 h-12')}
               <div>
-                <div class="text-slate-400 uppercase font-bold text-[9px]">Received From</div>
-                <div class="font-extrabold text-xs text-slate-900 truncate">${escapeHtml(data.studentName)}</div>
-                <div class="font-mono text-indigo-700 font-bold text-[10px]">${escapeHtml(data.studentCode)}</div>
-              </div>
-              <div class="text-right">
-                <div class="text-slate-400 uppercase font-bold text-[9px]">Course & Batch</div>
-                <div class="font-bold text-slate-800 truncate">${escapeHtml(data.courseName)}</div>
-                <div class="text-slate-500 text-[10px]">${escapeHtml(data.batchName)}</div>
+                ${renderBrandWordmark('sm')}
+                <div class="text-[9.5px] text-slate-500 leading-tight mt-0.5">${escapeHtml(INSTITUTE_BRANDING.address)}</div>
+                <div class="text-[9.5px] text-slate-500 leading-tight">Tel: ${escapeHtml(INSTITUTE_BRANDING.phone)}</div>
               </div>
             </div>
+            <div class="text-right shrink-0">
+              <span class="inline-block px-2 py-0.5 rounded bg-slate-900 text-white text-[9px] font-extrabold tracking-wider uppercase">${escapeHtml(copyLabel)}</span>
+              <div class="text-xs font-extrabold text-slate-900 mt-1">OFFICIAL RECEIPT</div>
+              <div class="text-[10.5px] font-mono font-bold text-indigo-700">${escapeHtml(data.invoiceNo)}</div>
+              <div class="text-[10px] text-slate-500">Date: ${escapeHtml(data.date)}</div>
+            </div>
+          </div>
 
-            <!-- Payment Line -->
-            <table class="w-full text-left text-[11px] mb-2.5">
-              <thead>
-                <tr class="border-b border-slate-300 text-slate-500 uppercase text-[9.5px]">
-                  <th class="py-1">Description</th>
-                  <th class="py-1">Method</th>
-                  <th class="py-1 text-right">Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr class="border-b border-slate-200">
-                  <td ${idAttr('prev-inv-desc')} class="py-1.5 font-semibold text-slate-900">${escapeHtml(data.description)}</td>
-                  <td ${idAttr('prev-inv-method')} class="py-1.5">${escapeHtml(data.method)}</td>
-                  <td ${idAttr('prev-inv-amt')} class="py-1.5 text-right font-extrabold text-xs text-emerald-700">${formatMMK(data.amount)}</td>
-                </tr>
-              </tbody>
-            </table>
+          <!-- Received From & Course/Batch Box -->
+          <div class="grid grid-cols-2 gap-3 text-[11px] bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+            <div>
+              <div class="text-[9px] uppercase font-bold text-slate-400">RECEIVED FROM</div>
+              <div class="font-extrabold text-slate-900 text-xs mt-0.5">${escapeHtml(data.studentName)}</div>
+              <div class="font-mono font-bold text-[10px] text-indigo-700 mt-0.5">${escapeHtml(data.studentCode)}</div>
+            </div>
+            <div class="text-right">
+              <div class="text-[9px] uppercase font-bold text-slate-400">COURSE & BATCH</div>
+              <div class="font-extrabold text-slate-900 text-xs mt-0.5">${escapeHtml(data.courseName)}</div>
+              <div class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(data.batchLabel)}</div>
+            </div>
+          </div>
 
-            <!-- Balance Breakdown -->
-            <div class="flex justify-end mb-2">
-              <div class="w-56 space-y-0.5 text-[10.5px]">
-                <div class="flex justify-between text-slate-500"><span>Net Course Fee:</span><span>${formatMMK(data.netFee)}</span></div>
-                <div class="flex justify-between text-slate-500"><span>Previously Paid:</span><span>${formatMMK(data.prevPaid)}</span></div>
-                <div class="flex justify-between font-bold text-emerald-700"><span>This Payment:</span><span ${idAttr('prev-inv-amt2')}>${formatMMK(data.amount)}</span></div>
-                <div class="flex justify-between font-extrabold text-slate-900 border-t border-slate-300 pt-0.5">
-                  <span>Remaining Balance:</span>
-                  <span ${idAttr('prev-inv-bal')}>${formatMMK(data.balanceAfter)}</span>
-                </div>
+          <!-- Line Item Table -->
+          <div class="border-b border-slate-200 pb-2">
+            <div class="grid grid-cols-12 text-[9px] font-bold uppercase text-slate-400 border-b border-slate-200 pb-1">
+              <div class="col-span-6">DESCRIPTION</div>
+              <div class="col-span-3">METHOD</div>
+              <div class="col-span-3 text-right">AMOUNT</div>
+            </div>
+            <div class="grid grid-cols-12 text-[11px] pt-1.5 items-center">
+              <div class="col-span-6 font-bold text-slate-900">${escapeHtml(data.description)}</div>
+              <div class="col-span-3 font-semibold text-slate-700">${escapeHtml(data.method)}</div>
+              <div class="col-span-3 text-right font-extrabold text-emerald-600 text-xs">${formatMMK(data.amount)}</div>
+            </div>
+          </div>
+
+          <!-- Right-Aligned Financial Summary Stack -->
+          <div class="flex justify-end">
+            <div class="w-60 space-y-1 text-[10.5px]">
+              <div class="flex justify-between text-slate-600">
+                <span>Net Course Fee:</span>
+                <span class="font-bold text-slate-800">${formatMMK(data.initialFee)}</span>
+              </div>
+              <div class="flex justify-between text-slate-600">
+                <span>Previously Paid:</span>
+                <span class="font-bold text-slate-800">${formatMMK(data.previousPaid)}</span>
+              </div>
+              <div class="flex justify-between text-emerald-700 font-extrabold border-b border-slate-200 pb-1">
+                <span>This Payment:</span>
+                <span>${formatMMK(data.amount)}</span>
+              </div>
+              <div class="flex justify-between font-extrabold text-[11px] pt-0.5 ${data.remainingBalance > 0 ? 'text-amber-700' : 'text-slate-900'}">
+                <span>Remaining Balance:</span>
+                <span>${formatMMK(data.remainingBalance)}</span>
               </div>
             </div>
           </div>
 
-          <!-- Footer & Signatures -->
-          <div class="pt-1.5 border-t border-slate-200 flex items-end justify-between gap-4 text-[10px] text-slate-500">
-            <div ${idAttr('prev-inv-notes')} class="max-w-[62%] leading-tight">${escapeHtml(data.notes)}</div>
-            <div class="flex gap-5 shrink-0 text-center">
-              <div>
-                <div class="w-20 border-b border-slate-400 h-4"></div>
-                <div class="text-[9px] mt-0.5">Payer Signature</div>
-              </div>
-              <div>
-                <div class="w-20 border-b border-slate-400 h-4"></div>
-                <div class="text-[9px] mt-0.5">Authorized Receiver</div>
-              </div>
+          <!-- Footer Notes & Signatures -->
+          <div class="flex items-end justify-between pt-2 border-t border-slate-100 text-[9.5px] text-slate-500">
+            <div class="max-w-[56%]">${escapeHtml(data.notes || '')}</div>
+            <div class="flex gap-5 text-center pt-2">
+              <div><div class="w-24 border-t border-slate-400 pt-0.5 font-semibold text-slate-600">Payer Signature</div></div>
+              <div><div class="w-24 border-t border-slate-400 pt-0.5 font-semibold text-slate-600">Authorized Receiver</div></div>
             </div>
           </div>
         </div>
       `;
     }
 
-    function buildDualA4ReceiptSheetHtml(data, withIds = false) {
+    function buildDualA4ReceiptSheetHtml(data) {
       return `
-        <div class="bg-white text-slate-900 w-full">
-          ${buildSingleHalfA4ReceiptHtml(data, 'STUDENT COPY', withIds ? 'top' : '')}
-          <div class="my-2.5 border-t-2 border-dashed border-slate-400 relative flex items-center justify-center">
-            <span class="bg-white px-2.5 text-[9.5px] font-bold uppercase tracking-widest text-slate-400 -mt-2.5">✂ Cut Along Dotted Line</span>
+        <div class="space-y-3 bg-white">
+          ${buildSingleHalfA4ReceiptHtml(data, 'STUDENT COPY')}
+          <div class="flex items-center gap-2 text-[10px] font-bold text-slate-400 select-none py-0.5">
+            <div class="flex-1 border-t-2 border-dashed border-slate-300"></div>
+            <span>✂ CUT ALONG DOTTED LINE</span>
+            <div class="flex-1 border-t-2 border-dashed border-slate-300"></div>
           </div>
-          ${buildSingleHalfA4ReceiptHtml(data, 'OFFICE COPY', withIds ? 'bot' : '')}
+          ${buildSingleHalfA4ReceiptHtml(data, 'OFFICE COPY')}
         </div>
       `;
+    }
+
+    function getCurrentInvoiceBuilderData() {
+      const stu = appState.students.find(s => s.id === invoiceBuilder.selectedStudentId);
+      const cls = stu ? appState.classes.find(c => c.id === stu.classId) : null;
+      const batch = cls && stu ? cls.batches.find(b => b.id === stu.batchId) : null;
+      const amt = Number(invoiceBuilder.amount) || 0;
+      const initialFee = stu ? getStudentNetFee(stu) : 0;
+      const previousPaid = stu ? getStudentPaidTotal(stu.id) : 0;
+      const forfeited = stu ? (Number(stu.forfeitedAmount) || 0) : 0;
+      const remainingBalance = Math.max(0, initialFee - previousPaid - forfeited - amt);
+      return {
+        invoiceNo: invoiceBuilder.invoiceNo,
+        date: invoiceBuilder.date || getTodayDate(),
+        studentName: stu ? getStudentDisplayName(stu) : 'Select a Student',
+        studentCode: stu ? stu.studentCode : '—',
+        courseName: cls ? cls.name : '—',
+        batchLabel: batch ? `Batch ${batch.code} (${batch.name})` : '—',
+        description: invoiceBuilder.description || 'Tuition Fee Installment Payment',
+        initialFee,
+        previousPaid,
+        amount: amt,
+        method: invoiceBuilder.method || 'Cash',
+        notes: invoiceBuilder.notes || '',
+        remainingBalance
+      };
     }
 
     function renderInvoiceAndOtherIncomeView() {
+      const q = (invoiceBuilder.studentQuery || '').toLowerCase().trim();
       const selectedStu = appState.students.find(s => s.id === invoiceBuilder.selectedStudentId);
-      const stuCls = selectedStu ? appState.classes.find(c => c.id === selectedStu.classId) : null;
-      const stuBatch = stuCls ? stuCls.batches.find(b => b.id === selectedStu.batchId) : null;
-      const netFee = selectedStu ? getStudentNetFee(selectedStu) : 0;
-      const prevPaid = selectedStu ? getStudentPaidTotal(selectedStu.id) : 0;
-      const currentPayAmt = Number(invoiceBuilder.amount) || 0;
-      const balanceAfter = selectedStu
-        ? Math.max(0, netFee - prevPaid - (Number(selectedStu.forfeitedAmount) || 0) - currentPayAmt)
-        : 0;
+      const matchingStudents = q && (!selectedStu || invoiceBuilder.studentQuery !== `${selectedStu.studentCode} — ${getStudentDisplayName(selectedStu)}`)
+        ? appState.students.filter(s => `${s.studentCode} ${s.nameEnglish} ${s.nameMyanmar} ${s.phone}`.toLowerCase().includes(q)).slice(0, 6)
+        : [];
+      const previewSheet = buildDualA4ReceiptSheetHtml(getCurrentInvoiceBuilderData());
 
       return `
         <div class="space-y-6">
-          <div class="bg-slate-200/80 p-1 rounded-xl inline-flex gap-1 no-print">
-            <button onclick="invoiceSubTab='tuition_invoice'; renderApp()"
-              class="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer ${invoiceSubTab === 'tuition_invoice' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}">
-              Tuition Fee Invoice Maker
-            </button>
-            <button onclick="invoiceSubTab='other_income'; renderApp()"
-              class="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer ${invoiceSubTab === 'other_income' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}">
-              Record Other / Workshop Income
-            </button>
+          <div class="flex flex-wrap items-center justify-between gap-3 no-print">
+            <div class="bg-slate-200/80 p-1 rounded-xl inline-flex gap-1">
+              <button onclick="invoiceSubTab='tuition_invoice'; renderApp()" class="px-4 py-2 rounded-lg text-xs font-bold cursor-pointer ${invoiceSubTab === 'tuition_invoice' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}">Tuition Fee Invoice Maker</button>
+              <button onclick="invoiceSubTab='other_income'; renderApp()" class="px-4 py-2 rounded-lg text-xs font-bold cursor-pointer ${invoiceSubTab === 'other_income' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}">Record Other / Workshop Income</button>
+            </div>
+            ${invoiceSubTab === 'tuition_invoice' ? `
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="window.print()" class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+                  <i data-lucide="printer" class="w-4 h-4"></i><span>Print 2-Up A4</span>
+                </button>
+                <button type="button" onclick="downloadCurrentPrintableAreaAsPDF('${escapeHtml(invoiceBuilder.invoiceNo)}.pdf')" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+                  <i data-lucide="file-down" class="w-4 h-4"></i><span>Download PDF (A4)</span>
+                </button>
+              </div>
+            ` : ''}
           </div>
 
           ${invoiceSubTab === 'tuition_invoice' ? `
-            <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-              <!-- Left Receipt Input Form -->
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
               <div class="xl:col-span-5 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4 no-print">
-                <h3 class="font-bold text-slate-900 text-base">Create Official Tuition Receipt</h3>
+                <h3 class="font-bold text-slate-900 text-lg">Create Official Tuition Receipt</h3>
 
                 <div class="grid grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Receipt / Invoice No.</label>
-                    <input type="text" value="${escapeHtml(invoiceBuilder.invoiceNo)}"
-                      oninput="invoiceBuilder.invoiceNo=this.value; updateInvoiceLivePreview()"
-                      class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-bold text-indigo-700" />
+                    <input type="text" value="${escapeHtml(invoiceBuilder.invoiceNo)}" oninput="invoiceBuilder.invoiceNo=this.value; updateLiveInvoicePreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold text-indigo-700" />
                   </div>
                   <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Payment Date</label>
-                    <input type="date" value="${escapeHtml(invoiceBuilder.date)}"
-                      onchange="invoiceBuilder.date=this.value; updateInvoiceLivePreview()"
-                      class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
+                    <input type="date" value="${escapeHtml(invoiceBuilder.date)}" onchange="invoiceBuilder.date=this.value; updateLiveInvoicePreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold" />
                   </div>
                 </div>
 
-                <!-- Searchable Student Selector -->
                 <div class="relative">
                   <label class="block text-xs font-semibold text-slate-700 mb-1">Search & Select Student *</label>
                   <input type="text" value="${escapeHtml(invoiceBuilder.studentQuery)}"
-                    onfocus="filterInvoiceStudentSuggestions(this.value)"
-                    oninput="invoiceBuilder.studentQuery=this.value; filterInvoiceStudentSuggestions(this.value)"
-                    placeholder="Type Student ID (CP0101), Name or Phone..."
-                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:ring-2 focus:ring-indigo-600 outline-none" />
-                  <div id="inv-student-suggestions" class="hidden absolute left-0 right-0 mt-1 bg-white rounded-xl shadow-xl border border-slate-200 max-h-56 overflow-y-auto z-30"></div>
+                    oninput="invoiceBuilder.studentQuery=this.value; renderApp()"
+                    placeholder="Type CN0201 or Student Name..."
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+                  ${matchingStudents.length > 0 ? `
+                    <div class="mt-1 border border-slate-200 rounded-xl bg-white shadow-md divide-y divide-slate-100">
+                      ${matchingStudents.map(s => `
+                        <button type="button" onclick="selectStudentForInvoice('${s.id}')" class="w-full px-3.5 py-2.5 text-left text-xs hover:bg-indigo-50 flex justify-between cursor-pointer">
+                          <span><strong>${escapeHtml(s.studentCode)}</strong> — ${escapeHtml(getStudentDisplayName(s))}</span>
+                          <span class="text-amber-700 font-bold">Due: ${formatMMK(getStudentRemainingCredit(s))}</span>
+                        </button>
+                      `).join('')}
+                    </div>
+                  ` : ''}
                 </div>
 
                 ${selectedStu ? `
-                  <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 text-xs flex items-center justify-between">
+                  <div class="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 flex items-center justify-between gap-3">
                     <div>
-                      <div class="font-bold text-indigo-950">${escapeHtml(getStudentDisplayName(selectedStu))}</div>
-                      <div class="text-indigo-700">Paid: ${formatMMK(prevPaid)} / Net: ${formatMMK(netFee)}</div>
+                      <div class="font-bold text-sm text-slate-900">${escapeHtml(getStudentDisplayName(selectedStu))}</div>
+                      <div class="text-xs font-semibold text-indigo-700 mt-0.5">Paid: ${formatMMK(getStudentPaidTotal(selectedStu.id))} / Net: ${formatMMK(getStudentNetFee(selectedStu))}</div>
                     </div>
                     <div class="text-right">
-                      <div class="text-[10px] uppercase font-bold text-amber-700">Remaining</div>
-                      <div class="font-extrabold text-amber-800">${formatMMK(getStudentRemainingCredit(selectedStu))}</div>
+                      <div class="text-[10px] font-extrabold uppercase text-amber-800">REMAINING</div>
+                      <div class="text-sm font-extrabold text-amber-800">${formatMMK(getStudentRemainingCredit(selectedStu))}</div>
                     </div>
                   </div>
                 ` : ''}
 
                 <div>
                   <label class="block text-xs font-semibold text-slate-700 mb-1">Payment Description *</label>
-                  <input type="text" value="${escapeHtml(invoiceBuilder.description)}"
-                    oninput="invoiceBuilder.description=this.value; updateInvoiceLivePreview()"
-                    class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                  <input type="text" value="${escapeHtml(invoiceBuilder.description)}" oninput="invoiceBuilder.description=this.value; updateLiveInvoicePreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
                   <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Amount Paid (MMK) *</label>
-                    <input type="number" min="1" value="${escapeHtml(invoiceBuilder.amount)}"
-                      oninput="invoiceBuilder.amount=this.value; updateInvoiceLivePreview()"
-                      placeholder="e.g., 200000"
-                      class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-extrabold text-emerald-700" />
+                    <input type="number" min="1" value="${escapeHtml(invoiceBuilder.amount)}" oninput="invoiceBuilder.amount=this.value; updateLiveInvoicePreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-emerald-700" />
                   </div>
                   <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Payment Method</label>
-                    <select onchange="invoiceBuilder.method=this.value; updateInvoiceLivePreview()"
-                      class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                    <select onchange="invoiceBuilder.method=this.value; updateLiveInvoicePreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white font-semibold">
                       ${renderPaymentMethodOptions(invoiceBuilder.method)}
                     </select>
                   </div>
@@ -2521,89 +2712,36 @@
 
                 <div>
                   <label class="block text-xs font-semibold text-slate-700 mb-1">Receipt Footer Notes</label>
-                  <input type="text" value="${escapeHtml(invoiceBuilder.notes)}"
-                    oninput="invoiceBuilder.notes=this.value; updateInvoiceLivePreview()"
-                    class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                  <input type="text" value="${escapeHtml(invoiceBuilder.notes)}" oninput="invoiceBuilder.notes=this.value; updateLiveInvoicePreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs" />
                 </div>
 
-                <div class="grid grid-cols-2 gap-2.5 pt-2">
-                  <button type="button" onclick="recordInvoicePayment(false)"
-                    class="py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-xs cursor-pointer">
-                    Save Payment
-                  </button>
-                  <button type="button" onclick="recordInvoicePayment(true)"
-                    class="py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-xs cursor-pointer">
-                    Save & Print 2-Up
-                  </button>
+                <div class="grid grid-cols-2 gap-3 pt-2">
+                  <button type="button" onclick="saveTuitionInvoicePayment(false)" class="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-xs cursor-pointer">Save Payment</button>
+                  <button type="button" onclick="saveTuitionInvoicePayment(true)" class="py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-xs cursor-pointer">Save & Print 2-Up</button>
                 </div>
               </div>
 
-              <!-- Right Live 2-Up A4 Preview -->
-              <div class="xl:col-span-7 space-y-3">
-                <div class="flex justify-end gap-2 no-print">
-                  <button onclick="window.print()" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold flex items-center gap-1.5 cursor-pointer">
-                    <i data-lucide="printer" class="w-3.5 h-3.5"></i>
-                    <span>Print 2-Up A4</span>
-                  </button>
-                  <button onclick="downloadCurrentPrintableAreaAsPDF(invoiceBuilder.invoiceNo + '.pdf', 6)" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer">
-                    <i data-lucide="file-down" class="w-3.5 h-3.5"></i>
-                    <span>Download PDF (A4)</span>
-                  </button>
-                </div>
-
-                <div id="printable-area" class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 text-slate-900">
-                  ${buildDualA4ReceiptSheetHtml({
-                    invoiceNo: invoiceBuilder.invoiceNo,
-                    date: invoiceBuilder.date,
-                    studentName: selectedStu ? getStudentDisplayName(selectedStu) : 'Select a student...',
-                    studentCode: selectedStu ? selectedStu.studentCode : '',
-                    courseName: stuCls ? stuCls.name : '—',
-                    batchName: stuBatch ? `Batch ${stuBatch.code} (${stuBatch.name})` : '',
-                    description: invoiceBuilder.description,
-                    method: invoiceBuilder.method,
-                    amount: currentPayAmt,
-                    netFee: netFee,
-                    prevPaid: prevPaid,
-                    balanceAfter: balanceAfter,
-                    notes: invoiceBuilder.notes
-                  }, true)}
+              <div class="xl:col-span-7">
+                <div id="printable-area" class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                  ${previewSheet}
                 </div>
               </div>
             </div>
           ` : `
-            <!-- Other Income Form -->
-            <div class="max-w-2xl bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-              <h3 class="font-bold text-slate-900 text-base mb-4">Record Non-Tuition / Other Income</h3>
-              <form onsubmit="handleAddOtherIncome(event)" class="space-y-4">
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs max-w-xl">
+              <h3 class="font-bold text-slate-900 text-base mb-4">Record Non-Tuition / Workshop Income</h3>
+              <form onsubmit="handleRecordOtherIncome(event)" class="space-y-4">
                 <div class="grid grid-cols-2 gap-3">
-                  <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Date *</label>
-                    <input id="oth-date" type="date" required value="${getTodayDate()}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-                  </div>
-                  <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Category *</label>
-                    <input id="oth-cat" type="text" required value="Workshop / Seminar Fee" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-                  </div>
+                  <div><label class="block text-xs font-semibold mb-1">Date *</label><input id="oth-inc-date" type="date" required value="${getTodayDate()}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+                  <div><label class="block text-xs font-semibold mb-1">Category *</label><input id="oth-inc-cat" type="text" required placeholder="e.g., Workshop / Exam Fee" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
                 </div>
-                <div>
-                  <label class="block text-xs font-semibold text-slate-700 mb-1">Income Title / Description *</label>
-                  <input id="oth-title" type="text" required placeholder="e.g., First Aid Clinic Workshop" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-                </div>
+                <div><label class="block text-xs font-semibold mb-1">Title / Description *</label><input id="oth-inc-title" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
                 <div class="grid grid-cols-2 gap-3">
-                  <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Amount (MMK) *</label>
-                    <input id="oth-amt" type="number" required min="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold text-emerald-700" />
-                  </div>
-                  <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Payment Method</label>
-                    <select id="oth-method" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">${renderPaymentMethodOptions('Cash')}</select>
-                  </div>
+                  <div><label class="block text-xs font-semibold mb-1">Amount (MMK) *</label><input id="oth-inc-amt" type="number" required min="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold text-emerald-700" /></div>
+                  <div><label class="block text-xs font-semibold mb-1">Payment Method</label><select id="oth-inc-method" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">${renderPaymentMethodOptions('Cash')}</select></div>
                 </div>
-                <div>
-                  <label class="block text-xs font-semibold text-slate-700 mb-1">Notes</label>
-                  <input id="oth-notes" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-                </div>
-                <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold cursor-pointer">Save Income Record</button>
+                <div><label class="block text-xs font-semibold mb-1">Notes</label><input id="oth-inc-notes" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">Save Income Record</button>
               </form>
             </div>
           `}
@@ -2611,73 +2749,25 @@
       `;
     }
 
-    function filterInvoiceStudentSuggestions(query) {
-      const box = document.getElementById('inv-student-suggestions');
-      if (!box) return;
-      const q = (query || '').toLowerCase().trim();
-      const matches = appState.students.filter(s =>
-        !q || `${s.studentCode} ${s.nameEnglish} ${s.nameMyanmar} ${s.phone}`.toLowerCase().includes(q)
-      ).slice(0, 8);
-      if (matches.length === 0) {
-        box.classList.add('hidden');
-        return;
-      }
-      box.classList.remove('hidden');
-      box.innerHTML = matches.map(s => `
-        <button type="button" onclick="selectInvoiceStudent('${s.id}')"
-          class="w-full px-3.5 py-2.5 text-left hover:bg-indigo-50 border-b border-slate-100 last:border-0 text-xs flex items-center justify-between cursor-pointer">
-          <div>
-            <span class="font-mono font-bold text-indigo-600">${escapeHtml(s.studentCode)}</span>
-            <span class="font-bold text-slate-900 ml-1.5">${escapeHtml(getStudentDisplayName(s))}</span>
-          </div>
-          <span class="text-amber-700 font-bold">Rem: ${formatMMK(getStudentRemainingCredit(s))}</span>
-        </button>
-      `).join('');
-    }
-
-    function selectInvoiceStudent(studentId) {
+    function selectStudentForInvoice(studentId) {
       const stu = appState.students.find(s => s.id === studentId);
       if (!stu) return;
       invoiceBuilder.selectedStudentId = stu.id;
       invoiceBuilder.studentQuery = `${stu.studentCode} — ${getStudentDisplayName(stu)}`;
       const rem = getStudentRemainingCredit(stu);
-      if (rem > 0) invoiceBuilder.amount = String(rem);
+      invoiceBuilder.amount = rem > 0 ? String(rem) : '';
       renderApp();
     }
 
-    function updateInvoiceLivePreview() {
-      const selectedStu = appState.students.find(s => s.id === invoiceBuilder.selectedStudentId);
-      const amt = Number(invoiceBuilder.amount) || 0;
-      let bal = 0;
-      if (selectedStu) {
-        const netFee = getStudentNetFee(selectedStu);
-        const prevPaid = getStudentPaidTotal(selectedStu.id);
-        bal = Math.max(0, netFee - prevPaid - (Number(selectedStu.forfeitedAmount) || 0) - amt);
+    function updateLiveInvoicePreview() {
+      const area = document.getElementById('printable-area');
+      if (area) {
+        area.innerHTML = buildDualA4ReceiptSheetHtml(getCurrentInvoiceBuilderData());
       }
-
-      ['top', 'bot'].forEach(pos => {
-        const elNo = document.getElementById(`prev-inv-no-${pos}`);
-        const elDate = document.getElementById(`prev-inv-date-${pos}`);
-        const elDesc = document.getElementById(`prev-inv-desc-${pos}`);
-        const elMeth = document.getElementById(`prev-inv-method-${pos}`);
-        const elAmt = document.getElementById(`prev-inv-amt-${pos}`);
-        const elAmt2 = document.getElementById(`prev-inv-amt2-${pos}`);
-        const elBal = document.getElementById(`prev-inv-bal-${pos}`);
-        const elNotes = document.getElementById(`prev-inv-notes-${pos}`);
-        if (elNo) elNo.textContent = invoiceBuilder.invoiceNo;
-        if (elDate) elDate.textContent = 'Date: ' + invoiceBuilder.date;
-        if (elDesc) elDesc.textContent = invoiceBuilder.description;
-        if (elMeth) elMeth.textContent = invoiceBuilder.method;
-        if (elAmt) elAmt.textContent = formatMMK(amt);
-        if (elAmt2) elAmt2.textContent = formatMMK(amt);
-        if (elNotes) elNotes.textContent = invoiceBuilder.notes;
-        if (elBal && selectedStu) elBal.textContent = formatMMK(bal);
-      });
     }
 
-    function recordInvoicePayment(shouldPrint = false) {
-      const stu = appState.students.find(s => s.id === invoiceBuilder.selectedStudentId);
-      if (!stu) {
+    function saveTuitionInvoicePayment(alsoPrint = false) {
+      if (!invoiceBuilder.selectedStudentId) {
         showToast('Please select a student first.', 'error');
         return;
       }
@@ -2686,172 +2776,151 @@
         showToast('Please enter a valid payment amount.', 'error');
         return;
       }
+      const stu = appState.students.find(s => s.id === invoiceBuilder.selectedStudentId);
       const newPay = {
         id: 'pay_' + Date.now(),
-        invoiceNo: invoiceBuilder.invoiceNo.trim(),
+        invoiceNo: invoiceBuilder.invoiceNo,
         date: invoiceBuilder.date || getTodayDate(),
-        studentId: stu.id,
-        description: invoiceBuilder.description.trim() || 'Tuition Fee Installment',
+        studentId: invoiceBuilder.selectedStudentId,
+        description: invoiceBuilder.description || 'Tuition Fee Installment',
         amount: amt,
-        method: invoiceBuilder.method,
-        notes: invoiceBuilder.notes.trim(),
+        method: invoiceBuilder.method || 'Cash',
+        notes: invoiceBuilder.notes || '',
         recordedBy: appState.currentUser.username,
         editHistory: []
       };
       appState.payments.unshift(newPay);
       saveState();
-      logActivity('Payment Recorded', `Collected ${formatMMK(amt)} (${newPay.invoiceNo}) from ${getStudentDisplayName(stu)} (${stu.studentCode})`);
+      logActivity('Payment Recorded', `Collected ${formatMMK(amt)} (${newPay.invoiceNo}) from ${stu ? stu.studentCode : ''}`);
       showToast(`Saved receipt ${newPay.invoiceNo}!`);
-      if (shouldPrint) {
-        printHistoricalPaymentInvoice(newPay.id, false);
+      if (alsoPrint) {
+        window.print();
       }
       invoiceBuilder.invoiceNo = 'INV-' + new Date().getFullYear() + '-' + String(Math.floor(1000 + Math.random() * 9000));
-      invoiceBuilder.amount = '';
       renderApp();
     }
 
-    function handleAddOtherIncome(e) {
+    function handleRecordOtherIncome(e) {
       e.preventDefault();
       const inc = {
         id: 'inc_' + Date.now(),
-        date: document.getElementById('oth-date').value,
-        category: document.getElementById('oth-cat').value.trim(),
-        title: document.getElementById('oth-title').value.trim(),
+        date: document.getElementById('oth-inc-date').value,
+        category: document.getElementById('oth-inc-cat').value.trim(),
+        title: document.getElementById('oth-inc-title').value.trim(),
         classId: '',
         batchId: '',
-        amount: Number(document.getElementById('oth-amt').value) || 0,
-        method: document.getElementById('oth-method').value,
-        notes: document.getElementById('oth-notes').value.trim(),
+        amount: Number(document.getElementById('oth-inc-amt').value) || 0,
+        method: document.getElementById('oth-inc-method').value,
+        notes: document.getElementById('oth-inc-notes').value.trim(),
         recordedBy: appState.currentUser.username,
         editHistory: []
       };
       appState.otherIncomes.unshift(inc);
       saveState();
-      logActivity('Other Income Recorded', `Logged ${inc.title} (${formatMMK(inc.amount)})`);
-      showToast('Other income recorded!');
+      logActivity('Other Income Recorded', `Recorded ${inc.title}: ${formatMMK(inc.amount)}`);
+      showToast('Income recorded!');
       navigateTo('revenue');
     }
 
     function printHistoricalPaymentInvoice(paymentId, asPDF = false) {
-      const p = appState.payments.find(pay => pay.id === paymentId);
+      const p = appState.payments.find(x => x.id === paymentId);
       if (!p) return;
       const stu = appState.students.find(s => s.id === p.studentId);
       const cls = stu ? appState.classes.find(c => c.id === stu.classId) : null;
-      const batch = cls ? cls.batches.find(b => b.id === stu.batchId) : null;
+      const batch = cls && stu ? cls.batches.find(b => b.id === stu.batchId) : null;
+      const initialFee = stu ? getStudentNetFee(stu) : (Number(p.amount) || 0);
+      const forfeited = stu ? (Number(stu.forfeitedAmount) || 0) : 0;
+      const stuAllPayments = stu ? appState.payments.filter(x => x.studentId === stu.id) : [p];
+      const pIndex = stuAllPayments.findIndex(x => x.id === p.id);
+      const previousPaid = pIndex !== -1
+        ? stuAllPayments.slice(pIndex + 1).reduce((sum, x) => sum + (Number(x.amount) || 0), 0)
+        : 0;
+      const remainingBalance = Math.max(0, initialFee - previousPaid - forfeited - (Number(p.amount) || 0));
 
-      const netFee = stu ? getStudentNetFee(stu) : Number(p.amount);
-      const totalPaid = stu ? getStudentPaidTotal(stu.id) : Number(p.amount);
-      const prevPaid = Math.max(0, totalPaid - Number(p.amount));
-      const balanceAfter = stu ? getStudentRemainingCredit(stu) : 0;
-
-      const receiptHtml = buildDualA4ReceiptSheetHtml({
+      const sheetHtml = buildDualA4ReceiptSheetHtml({
         invoiceNo: p.invoiceNo,
         date: p.date,
         studentName: stu ? getStudentDisplayName(stu) : 'Student',
-        studentCode: stu ? stu.studentCode : '',
+        studentCode: stu ? stu.studentCode : '—',
         courseName: cls ? cls.name : '—',
-        batchName: batch ? `Batch ${batch.code} (${batch.name})` : '',
+        batchLabel: batch ? `Batch ${batch.code} (${batch.name})` : '—',
         description: p.description,
+        initialFee,
+        previousPaid,
+        amount: p.amount,
         method: p.method,
-        amount: Number(p.amount) || 0,
-        netFee,
-        prevPaid,
-        balanceAfter,
-        notes: p.notes || 'Official receipt issued by SKILLAid Institute.'
-      }, false);
+        notes: p.notes || '',
+        remainingBalance
+      });
 
       if (asPDF) {
         const tempDiv = document.createElement('div');
-        tempDiv.className = 'bg-white text-slate-900';
         tempDiv.style.width = '740px';
-        tempDiv.innerHTML = receiptHtml;
+        tempDiv.innerHTML = sheetHtml;
         document.body.appendChild(tempDiv);
-        downloadElementAsPDF(tempDiv, `${p.invoiceNo}.pdf`, 6);
+        downloadElementAsPDF(tempDiv, `${p.invoiceNo}.pdf`);
         setTimeout(() => tempDiv.remove(), 1200);
         return;
       }
 
       const wrapper = document.getElementById('global-print-wrapper');
       wrapper.classList.remove('hidden');
-      wrapper.innerHTML = `<div id="printable-area" class="bg-white text-slate-900">${receiptHtml}</div>`;
+      wrapper.innerHTML = `<div id="printable-area">${sheetHtml}</div>`;
       window.print();
       setTimeout(() => { wrapper.classList.add('hidden'); wrapper.innerHTML = ''; }, 500);
     }
 
     // =========================================================================
-    // 9. VIEW 5: REVENUE LEDGER
+    // 16. VIEW 9: REVENUE LEDGER (WITH DELETE CONTROL)
     // =========================================================================
     function renderRevenueView() {
-      const { startDate, endDate, preset, category } = revenueFilter;
+      const { startDate, endDate, category } = revenueFilter;
       const inRange = (d) => (!startDate || d >= startDate) && (!endDate || d <= endDate);
 
-      const tuitionEntries = appState.payments
-        .filter(p => inRange(p.date))
-        .map(p => {
+      const rows = [
+        ...appState.payments.filter(p => inRange(p.date)).map(p => {
           const stu = appState.students.find(s => s.id === p.studentId);
           return {
             id: p.id,
-            sourceType: 'TUITION',
+            kind: 'payment',
             date: p.date,
             ref: p.invoiceNo,
             category: 'Tuition Fee',
-            title: stu ? `${stu.studentCode} — ${getStudentDisplayName(stu)} (${p.description})` : p.description,
+            title: stu ? `${stu.studentCode} — ${getStudentDisplayName(stu)}` : 'Student Payment',
+            subtitle: p.description,
             method: p.method,
-            amount: Number(p.amount) || 0,
-            recordedBy: p.recordedBy || 'staff'
+            amount: Number(p.amount) || 0
           };
-        });
-
-      const otherEntries = appState.otherIncomes
-        .filter(o => inRange(o.date))
-        .map(o => ({
+        }),
+        ...appState.otherIncomes.filter(o => inRange(o.date)).map(o => ({
           id: o.id,
-          sourceType: 'OTHER',
+          kind: 'other',
           date: o.date,
-          ref: 'INC-' + o.id.slice(-4).toUpperCase(),
-          category: o.category || 'Other Income',
+          ref: o.category,
+          category: 'Other Income',
           title: o.title,
+          subtitle: o.notes || 'Other Income',
           method: o.method,
-          amount: Number(o.amount) || 0,
-          recordedBy: o.recordedBy || 'staff'
-        }));
+          amount: Number(o.amount) || 0
+        }))
+      ]
+      .filter(r => !category || category === 'ALL' || r.category === category)
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
-      const allEntries = [...tuitionEntries, ...otherEntries]
-        .filter(item => category === 'ALL' || item.sourceType === category)
-        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-
-      const totalFiltered = allEntries.reduce((s, r) => s + r.amount, 0);
+      const totalRev = rows.reduce((s, r) => s + r.amount, 0);
 
       return `
         <div class="space-y-6">
-          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3 no-print">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
+            ${renderTimelinePresetBar(revenueFilter, 'revenueFilter')}
             <div class="flex flex-wrap items-center gap-2">
-              <div class="bg-slate-100 p-1 rounded-xl inline-flex flex-wrap gap-1">
-                ${[
-                  { id: 'all_time', label: 'All Time' },
-                  { id: 'this_month', label: 'This Month' },
-                  { id: 'last_month', label: 'Last Month' },
-                  { id: 'this_year', label: 'This Year' }
-                ].map(p => `
-                  <button onclick="revenueFilter.preset='${p.id}'; Object.assign(revenueFilter, computePresetBounds('${p.id}', revenueFilter.startDate, revenueFilter.endDate)); renderApp()"
-                    class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${preset === p.id ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600'}">
-                    ${p.label}
-                  </button>
-                `).join('')}
-              </div>
-              <input type="date" value="${escapeHtml(startDate)}" onchange="revenueFilter.preset='custom'; revenueFilter.startDate=this.value; renderApp()" class="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold" />
-              <input type="date" value="${escapeHtml(endDate)}" onchange="revenueFilter.preset='custom'; revenueFilter.endDate=this.value; renderApp()" class="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold" />
               <select onchange="revenueFilter.category=this.value; renderApp()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold bg-white">
-                <option value="ALL" ${category === 'ALL' ? 'selected' : ''}>All Income Sources</option>
-                <option value="TUITION" ${category === 'TUITION' ? 'selected' : ''}>Tuition Fees Only</option>
-                <option value="OTHER" ${category === 'OTHER' ? 'selected' : ''}>Other / Workshop Income</option>
+                <option value="ALL" ${(!category || category === 'ALL') ? 'selected' : ''}>All Income Sources</option>
+                <option value="Tuition Fee" ${category === 'Tuition Fee' ? 'selected' : ''}>Tuition Fees Only</option>
+                <option value="Other Income" ${category === 'Other Income' ? 'selected' : ''}>Other / Workshop Income</option>
               </select>
-            </div>
-            <div class="flex items-center gap-2">
-              <div class="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-extrabold text-emerald-800">
-                Total: ${formatMMK(totalFiltered)}
-              </div>
-              <button onclick="navigateTo('invoices')" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">+ New Receipt</button>
+              <div class="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-extrabold text-emerald-800">Total: ${formatMMK(totalRev)}</div>
+              <button onclick="navigateTo('invoices')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">+ New Receipt</button>
             </div>
           </div>
 
@@ -2861,27 +2930,22 @@
                 <thead class="bg-slate-50 text-slate-500 uppercase">
                   <tr>
                     <th class="px-5 py-3">Date & Ref</th>
-                    <th class="px-5 py-3">Category</th>
-                    <th class="px-5 py-3">Details</th>
+                    <th class="px-5 py-3">Payer / Source</th>
                     <th class="px-5 py-3">Method</th>
                     <th class="px-5 py-3 text-right">Amount</th>
                     <th class="px-5 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
-                  ${allEntries.length === 0 ? `<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">No revenue transactions in this period.</td></tr>` : allEntries.map(r => `
+                  ${rows.length === 0 ? `<tr><td colspan="5" class="px-5 py-8 text-center text-slate-400">No revenue records found.</td></tr>` : rows.map(r => `
                     <tr class="hover:bg-slate-50">
-                      <td class="px-5 py-3"><div class="font-mono font-bold text-indigo-600">${escapeHtml(r.ref)}</div><div class="text-slate-400">${escapeHtml(r.date)}</div></td>
-                      <td class="px-5 py-3 font-bold">${escapeHtml(r.category)}</td>
-                      <td class="px-5 py-3 font-semibold text-slate-800">${escapeHtml(r.title)}</td>
-                      <td class="px-5 py-3">${escapeHtml(r.method)}</td>
-                      <td class="px-5 py-3 text-right font-extrabold text-emerald-600">${formatMMK(r.amount)}</td>
-                      <td class="px-5 py-3 text-right space-x-1">
-                        ${r.sourceType === 'TUITION' ? `
-                          <button onclick="printHistoricalPaymentInvoice('${r.id}', false)" class="px-2 py-1 rounded bg-indigo-50 text-indigo-700 font-bold cursor-pointer">Print</button>
-                          <button onclick="printHistoricalPaymentInvoice('${r.id}', true)" class="px-2 py-1 rounded bg-rose-50 text-rose-700 font-bold cursor-pointer">PDF</button>
-                        ` : ''}
-                        <button onclick="openDeleteRevenueModal('${r.sourceType}', '${r.id}')" class="px-2 py-1 rounded bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold cursor-pointer">Delete</button>
+                      <td class="px-5 py-3.5"><div class="font-bold text-slate-900">${escapeHtml(r.date)}</div><div class="font-mono text-indigo-600">${escapeHtml(r.ref)}</div></td>
+                      <td class="px-5 py-3.5"><div class="font-bold text-slate-900">${escapeHtml(r.title)}</div><div class="text-slate-500">${escapeHtml(r.subtitle)}</div></td>
+                      <td class="px-5 py-3.5">${escapeHtml(r.method)}</td>
+                      <td class="px-5 py-3.5 text-right font-extrabold text-emerald-600">${formatMMK(r.amount)}</td>
+                      <td class="px-5 py-3.5 text-right space-x-1 whitespace-nowrap">
+                        ${r.kind === 'payment' ? `<button onclick="printHistoricalPaymentInvoice('${r.id}', false)" class="px-2 py-1 rounded bg-indigo-50 text-indigo-700 font-bold cursor-pointer">Print</button>` : ''}
+                        <button onclick="openDeleteRevenueModal('${r.kind}', '${r.id}')" class="px-2 py-1 rounded bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold cursor-pointer">Delete</button>
                       </td>
                     </tr>
                   `).join('')}
@@ -2893,54 +2957,57 @@
       `;
     }
 
-    function openDeleteRevenueModal(sourceType, id) {
+    function openDeleteRevenueModal(kind, id) {
       openModal(`
         <div class="p-6 space-y-4">
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <h3 class="text-lg font-bold text-rose-700">Delete Revenue Entry?</h3>
             <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
           </div>
-          <p class="text-sm text-slate-600">This will permanently remove this receipt/income record and automatically recalculate the student's remaining credit balance if it is a tuition receipt.</p>
+          <p class="text-sm text-slate-600">Are you sure you want to permanently remove this revenue record? If it is a tuition receipt, the student's remaining balance will automatically recalculate.</p>
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
-            <button type="button" onclick="confirmDeleteRevenue('${sourceType}', '${id}')" class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold cursor-pointer">Yes, Delete Entry</button>
+            <button type="button" onclick="confirmDeleteRevenue('${kind}', '${id}')" class="px-5 py-2 rounded-xl bg-rose-600 text-white text-sm font-bold cursor-pointer">Yes, Delete</button>
           </div>
         </div>
       `);
     }
 
-    function confirmDeleteRevenue(sourceType, id) {
-      if (sourceType === 'TUITION') {
+    function confirmDeleteRevenue(kind, id) {
+      if (kind === 'payment') {
         const idx = appState.payments.findIndex(p => p.id === id);
         if (idx !== -1) {
-          const removed = appState.payments.splice(idx, 1)[0];
-          logActivity('Revenue Deleted', `Deleted tuition receipt ${removed.invoiceNo} (${formatMMK(removed.amount)})`);
+          const rem = appState.payments.splice(idx, 1)[0];
+          logActivity('Revenue Deleted', `Deleted tuition receipt ${rem.invoiceNo} (${formatMMK(rem.amount)})`);
         }
       } else {
         const idx = appState.otherIncomes.findIndex(o => o.id === id);
         if (idx !== -1) {
-          const removed = appState.otherIncomes.splice(idx, 1)[0];
-          logActivity('Revenue Deleted', `Deleted other income "${removed.title}" (${formatMMK(removed.amount)})`);
+          const rem = appState.otherIncomes.splice(idx, 1)[0];
+          logActivity('Revenue Deleted', `Deleted other income "${rem.title}" (${formatMMK(rem.amount)})`);
         }
       }
       saveState();
       closeModal();
-      showToast('Revenue record deleted.');
+      showToast('Revenue entry deleted.');
       renderApp();
     }
 
     // =========================================================================
-    // 10. VIEW 6: INVENTORY & STOCK ISSUANCE
+    // 17. VIEW 10: INVENTORY & STOCK
     // =========================================================================
     function renderInventoryView() {
       return `
         <div class="space-y-6">
           <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 class="font-bold text-slate-900 text-base">Uniforms, Books & Clinical Equipment</h2>
-              <p class="text-xs text-slate-500">Supplier restocks automatically log an Inventory Stock-In expense</p>
+              <h2 class="font-bold text-slate-900 text-base">Uniforms, Books & Equipment Inventory</h2>
+              <p class="text-xs text-slate-500">Manage SKU stock levels, supplier restocks & student issuances</p>
             </div>
             <div class="flex flex-wrap gap-2">
+              ${appState.currentUser && appState.currentUser.role === 'admin' ? `
+                <button onclick="openManageInventoryCategoriesModal()" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold cursor-pointer">Categories</button>
+              ` : ''}
               <button onclick="openNewInventoryItemModal()" class="px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-bold cursor-pointer">+ New SKU Item</button>
               <button onclick="openStockMovementModal('STOCK_IN')" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">+ Stock-In (Restock)</button>
               <button onclick="openStockMovementModal('STOCK_OUT')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">Issue to Student</button>
@@ -2957,15 +3024,18 @@
                     <th class="px-5 py-3 text-right">Unit Cost</th>
                     <th class="px-5 py-3 text-right">Current Stock</th>
                     <th class="px-5 py-3 text-right">Status</th>
+                    <th class="px-5 py-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                   ${appState.inventory.map(item => {
                     const low = item.stock <= item.minStock;
+                    const catObj = (appState.inventoryCategories || []).find(c => c.name === item.category);
+                    const badgeColor = catObj ? catObj.color : (item.color || '#1e3a8a');
                     return `
                       <tr class="hover:bg-slate-50">
                         <td class="px-5 py-3.5"><span class="font-mono font-bold text-indigo-600">${escapeHtml(item.sku)}</span> — <span class="font-bold text-slate-900">${escapeHtml(item.name)}</span></td>
-                        <td class="px-5 py-3.5">${renderColorBadge(item.category, item.color || '#1e3a8a')}</td>
+                        <td class="px-5 py-3.5">${renderColorBadge(item.category, badgeColor)}</td>
                         <td class="px-5 py-3.5 text-right font-semibold">${formatMMK(item.unitCost)}</td>
                         <td class="px-5 py-3.5 text-right font-extrabold text-sm ${low ? 'text-rose-600' : 'text-slate-900'}">${item.stock}</td>
                         <td class="px-5 py-3.5 text-right">
@@ -2973,31 +3043,9 @@
                             ? `<span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold">Low Stock (Min ${item.minStock})</span>`
                             : `<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold">In Stock</span>`}
                         </td>
-                      </tr>
-                    `;
-                  }).join('')}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-            <div class="p-4 border-b border-slate-100 font-bold text-slate-900 text-sm">Recent Stock Movements (${appState.inventoryTransactions.length})</div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-left text-xs">
-                <thead class="bg-slate-50 text-slate-500 uppercase">
-                  <tr><th class="px-5 py-2.5">Date</th><th class="px-5 py-2.5">Type</th><th class="px-5 py-2.5">Item</th><th class="px-5 py-2.5">Recipient / Supplier</th><th class="px-5 py-2.5 text-right">Qty</th></tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                  ${appState.inventoryTransactions.slice(0, 20).map(tx => {
-                    const item = appState.inventory.find(i => i.id === tx.itemId);
-                    return `
-                      <tr>
-                        <td class="px-5 py-2.5 text-slate-500">${escapeHtml(tx.date)}</td>
-                        <td class="px-5 py-2.5"><span class="px-2 py-0.5 rounded font-bold ${tx.type === 'STOCK_IN' ? 'bg-indigo-100 text-indigo-700' : 'bg-amber-100 text-amber-800'}">${tx.type === 'STOCK_IN' ? 'STOCK IN' : 'ISSUED'}</span></td>
-                        <td class="px-5 py-2.5 font-bold">${item ? escapeHtml(item.name) : 'Item'}</td>
-                        <td class="px-5 py-2.5 text-slate-600">${escapeHtml(tx.recipientLabel || '')}</td>
-                        <td class="px-5 py-2.5 text-right font-extrabold">${tx.type === 'STOCK_IN' ? '+' : '-'}${tx.qty}</td>
+                        <td class="px-5 py-3.5 text-right">
+                          <button onclick="openEditInventoryItemModal('${item.id}')" class="px-2.5 py-1 rounded bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-800 font-bold cursor-pointer">Edit</button>
+                        </td>
                       </tr>
                     `;
                   }).join('')}
@@ -3009,7 +3057,76 @@
       `;
     }
 
+    function openStockMovementModal(type) {
+      const isIn = type === 'STOCK_IN';
+      openModal(`
+        <div class="p-6">
+          <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+            <h3 class="text-lg font-bold text-slate-900">${isIn ? 'Record Supplier Stock-In' : 'Issue Item to Student'}</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <form onsubmit="handleStockMovement(event, '${type}')" class="mt-4 space-y-4">
+            <div>
+              <label class="block text-xs font-semibold mb-1">Select Item *</label>
+              <select id="stk-mv-item" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                ${appState.inventory.map(i => `<option value="${i.id}">${escapeHtml(i.sku)} — ${escapeHtml(i.name)} (Stock: ${i.stock})</option>`).join('')}
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="block text-xs font-semibold mb-1">Quantity *</label><input id="stk-mv-qty" type="number" required min="1" value="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Date *</label><input id="stk-mv-date" type="date" required value="${getTodayDate()}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">${isIn ? 'Supplier / Restock Source' : 'Recipient Student / Batch'}</label>
+              <input id="stk-mv-label" type="text" required placeholder="${isIn ? 'e.g., Yangon Tailoring Supplier' : 'e.g., Ma May Thu Zar (CP0101)'}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold cursor-pointer">Confirm</button>
+            </div>
+          </form>
+        </div>
+      `);
+    }
+
+    function handleStockMovement(e, type) {
+      e.preventDefault();
+      const itemId = document.getElementById('stk-mv-item').value;
+      const item = appState.inventory.find(i => i.id === itemId);
+      if (!item) return;
+      const qty = Number(document.getElementById('stk-mv-qty').value) || 0;
+      const date = document.getElementById('stk-mv-date').value;
+      const label = document.getElementById('stk-mv-label').value.trim();
+
+      if (type === 'STOCK_IN') {
+        item.stock += qty;
+      } else {
+        if (item.stock < qty) {
+          showToast('Not enough stock available!', 'error');
+          return;
+        }
+        item.stock -= qty;
+      }
+      appState.inventoryTransactions.unshift({
+        id: 'invtx_' + Date.now(),
+        date,
+        type,
+        itemId,
+        qty,
+        unitCost: item.unitCost,
+        totalCost: qty * item.unitCost,
+        recipientLabel: label,
+        recordedBy: appState.currentUser.username
+      });
+      saveState();
+      logActivity(type === 'STOCK_IN' ? 'Inventory Restocked' : 'Inventory Issued', `${qty}x ${item.sku} (${label})`);
+      closeModal();
+      showToast('Inventory updated!');
+      renderApp();
+    }
+
     function openNewInventoryItemModal() {
+      const cats = appState.inventoryCategories || [{ name: 'Uniform' }, { name: 'Books' }, { name: 'Equipment' }];
       openModal(`
         <div class="p-6">
           <div class="flex items-center justify-between pb-4 border-b border-slate-100">
@@ -3019,7 +3136,12 @@
           <form onsubmit="handleAddInventoryItem(event)" class="mt-4 space-y-4">
             <div class="grid grid-cols-2 gap-3">
               <div><label class="block text-xs font-semibold mb-1">SKU Code *</label><input id="inv-new-sku" type="text" required placeholder="UNI-SCRUB-XL" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono uppercase" /></div>
-              <div><label class="block text-xs font-semibold mb-1">Category</label><input id="inv-new-cat" type="text" value="Uniform" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">Category *</label>
+                <select id="inv-new-cat" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                  ${cats.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('')}
+                </select>
+              </div>
             </div>
             <div><label class="block text-xs font-semibold mb-1">Item Name *</label><input id="inv-new-name" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
             <div class="grid grid-cols-3 gap-3">
@@ -3038,12 +3160,14 @@
 
     function handleAddInventoryItem(e) {
       e.preventDefault();
+      const catName = document.getElementById('inv-new-cat').value.trim() || 'General';
+      const catObj = (appState.inventoryCategories || []).find(c => c.name === catName);
       appState.inventory.push({
         id: 'inv_' + Date.now(),
         sku: document.getElementById('inv-new-sku').value.trim().toUpperCase(),
         name: document.getElementById('inv-new-name').value.trim(),
-        category: document.getElementById('inv-new-cat').value.trim() || 'General',
-        color: '#1e3a8a',
+        category: catName,
+        color: catObj ? catObj.color : '#1e3a8a',
         stock: Number(document.getElementById('inv-new-stock').value) || 0,
         minStock: Number(document.getElementById('inv-new-min').value) || 5,
         unitCost: Number(document.getElementById('inv-new-cost').value) || 0
@@ -3054,166 +3178,153 @@
       renderApp();
     }
 
-    function openStockMovementModal(type) {
-      const isIn = type === 'STOCK_IN';
+    function openEditInventoryItemModal(itemId) {
+      const item = appState.inventory.find(i => i.id === itemId);
+      if (!item) return;
+      const cats = appState.inventoryCategories || [{ name: 'Uniform' }, { name: 'Books' }, { name: 'Equipment' }];
       openModal(`
         <div class="p-6">
           <div class="flex items-center justify-between pb-4 border-b border-slate-100">
-            <h3 class="text-lg font-bold text-slate-900">${isIn ? 'Record Stock-In (Supplier Restock)' : 'Issue Item to Student'}</h3>
+            <h3 class="text-lg font-bold text-slate-900">Edit Inventory SKU (${escapeHtml(item.sku)})</h3>
             <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
           </div>
-          <form onsubmit="handleStockMovement(event, '${type}')" class="mt-4 space-y-4">
-            <div>
-              <label class="block text-xs font-semibold mb-1">Select Item *</label>
-              <select id="stx-item" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
-                ${appState.inventory.map(i => `<option value="${i.id}">${escapeHtml(i.sku)} — ${escapeHtml(i.name)} (Stock: ${i.stock})</option>`).join('')}
-              </select>
-            </div>
+          <form onsubmit="handleEditInventoryItem(event, '${item.id}')" class="mt-4 space-y-4">
             <div class="grid grid-cols-2 gap-3">
-              <div><label class="block text-xs font-semibold mb-1">Date *</label><input id="stx-date" type="date" required value="${getTodayDate()}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
-              <div><label class="block text-xs font-semibold mb-1">Quantity *</label><input id="stx-qty" type="number" required min="1" value="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" /></div>
-            </div>
-            ${isIn ? `
-              <div class="grid grid-cols-2 gap-3">
-                <div><label class="block text-xs font-semibold mb-1">Unit Purchase Cost (MMK)</label><input id="stx-cost" type="number" min="0" value="14000" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" /></div>
-                <div><label class="block text-xs font-semibold mb-1">Payment Method</label><select id="stx-method" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">${renderPaymentMethodOptions('Cash')}</select></div>
-              </div>
-              <div><label class="block text-xs font-semibold mb-1">Supplier / Notes</label><input id="stx-label" type="text" placeholder="Supplier name or invoice ref" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
-            ` : `
+              <div><label class="block text-xs font-semibold mb-1">SKU Code *</label><input id="ed-inv-sku" type="text" required value="${escapeHtml(item.sku)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono uppercase" /></div>
               <div>
-                <label class="block text-xs font-semibold mb-1">Select Student Recipient *</label>
-                <select id="stx-stu" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
-                  ${appState.students.map(s => `<option value="${s.id}">${escapeHtml(s.studentCode)} — ${escapeHtml(getStudentDisplayName(s))}</option>`).join('')}
+                <label class="block text-xs font-semibold mb-1">Category *</label>
+                <select id="ed-inv-cat" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                  ${cats.map(c => `<option value="${escapeHtml(c.name)}" ${c.name === item.category ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
                 </select>
               </div>
-              <div><label class="block text-xs font-semibold mb-1">Notes</label><input id="stx-label" type="text" placeholder="e.g., Issued at orientation" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
-            `}
-            <div class="flex justify-end gap-2 pt-2">
-              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
-              <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold cursor-pointer">Confirm</button>
+            </div>
+            <div><label class="block text-xs font-semibold mb-1">Item Name *</label><input id="ed-inv-name" type="text" required value="${escapeHtml(item.name)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            <div class="grid grid-cols-3 gap-3">
+              <div><label class="block text-xs font-semibold mb-1">Current Stock</label><input id="ed-inv-stock" type="number" min="0" value="${Number(item.stock) || 0}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Min Alert Level</label><input id="ed-inv-min" type="number" min="0" value="${Number(item.minStock) || 0}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Unit Cost (MMK)</label><input id="ed-inv-cost" type="number" min="0" value="${Number(item.unitCost) || 0}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" /></div>
+            </div>
+            <div class="flex items-center justify-between pt-2">
+              <button type="button" onclick="deleteInventoryItem('${item.id}')" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white text-xs font-bold cursor-pointer">Delete SKU</button>
+              <div class="flex gap-2">
+                <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
+                <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold cursor-pointer">Save Changes</button>
+              </div>
             </div>
           </form>
         </div>
       `);
     }
 
-    function handleStockMovement(e, type) {
+    function handleEditInventoryItem(e, itemId) {
       e.preventDefault();
-      const item = appState.inventory.find(i => i.id === document.getElementById('stx-item').value);
+      const item = appState.inventory.find(i => i.id === itemId);
       if (!item) return;
-      const qty = Number(document.getElementById('stx-qty').value) || 1;
-      const date = document.getElementById('stx-date').value;
-      const note = document.getElementById('stx-label').value.trim();
-
-      if (type === 'STOCK_IN') {
-        const unitCost = Number(document.getElementById('stx-cost').value) || 0;
-        const totalCost = qty * unitCost;
-        item.stock += qty;
-        item.unitCost = unitCost;
-        const expId = 'exp_' + Date.now();
-        if (totalCost > 0) {
-          appState.expenses.unshift({
-            id: expId,
-            date,
-            category: 'Inventory Stock-In',
-            description: `Stock-In: ${qty}x ${item.name}`,
-            amount: totalCost,
-            method: document.getElementById('stx-method').value,
-            classId: '',
-            batchId: '',
-            notes: note,
-            recordedBy: appState.currentUser.username,
-            editHistory: []
-          });
-        }
-        appState.inventoryTransactions.unshift({
-          id: 'invtx_' + Date.now(),
-          date,
-          type: 'STOCK_IN',
-          itemId: item.id,
-          qty,
-          unitCost,
-          totalCost,
-          expenseId: totalCost > 0 ? expId : null,
-          recipientLabel: note || 'Supplier Restock',
-          studentIds: [],
-          batchId: '',
-          notes: note,
-          recordedBy: appState.currentUser.username,
-          editHistory: []
-        });
-        logActivity('Inventory Stock-In', `Added +${qty} ${item.name} (${formatMMK(totalCost)})`);
-      } else {
-        if (item.stock < qty) {
-          showToast('Not enough stock available!', 'error');
-          return;
-        }
-        const stu = appState.students.find(s => s.id === document.getElementById('stx-stu').value);
-        item.stock -= qty;
-        const label = stu ? `${getStudentDisplayName(stu)} (${stu.studentCode})` : 'Student';
-        appState.inventoryTransactions.unshift({
-          id: 'invtx_' + Date.now(),
-          date,
-          type: 'STOCK_OUT',
-          itemId: item.id,
-          qty,
-          unitCost: 0,
-          totalCost: 0,
-          expenseId: null,
-          recipientLabel: label + (note ? ` — ${note}` : ''),
-          studentIds: stu ? [stu.id] : [],
-          batchId: stu ? stu.batchId : '',
-          notes: note,
-          recordedBy: appState.currentUser.username,
-          editHistory: []
-        });
-        logActivity('Inventory Issued', `Issued ${qty}x ${item.name} to ${label}`);
-      }
+      item.sku = document.getElementById('ed-inv-sku').value.trim().toUpperCase();
+      item.category = document.getElementById('ed-inv-cat').value;
+      const catObj = (appState.inventoryCategories || []).find(c => c.name === item.category);
+      if (catObj) item.color = catObj.color;
+      item.name = document.getElementById('ed-inv-name').value.trim();
+      item.stock = Number(document.getElementById('ed-inv-stock').value) || 0;
+      item.minStock = Number(document.getElementById('ed-inv-min').value) || 0;
+      item.unitCost = Number(document.getElementById('ed-inv-cost').value) || 0;
       saveState();
+      logActivity('Inventory Updated', `Edited SKU ${item.sku} (${item.name})`);
       closeModal();
-      showToast('Inventory updated!');
+      showToast('Inventory SKU updated!');
+      renderApp();
+    }
+
+    function deleteInventoryItem(itemId) {
+      const idx = appState.inventory.findIndex(i => i.id === itemId);
+      if (idx !== -1) {
+        const removed = appState.inventory.splice(idx, 1)[0];
+        saveState();
+        logActivity('Inventory Deleted', `Deleted SKU ${removed.sku} (${removed.name})`);
+        showToast('Inventory item deleted.');
+      }
+      closeModal();
+      renderApp();
+    }
+
+    function openManageInventoryCategoriesModal() {
+      if (!appState.inventoryCategories) appState.inventoryCategories = [];
+      openModal(`
+        <div class="p-6 space-y-4">
+          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <h3 class="text-lg font-bold text-slate-900">Manage Inventory Categories</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <form onsubmit="handleAddInventoryCategory(event)" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">New Category Name *</label>
+              <input id="new-icat-name" type="text" required placeholder="e.g., Certificates & Badges" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Badge Color</label>
+              ${renderColorPickerWidget('new-icat-color', '#1e3a8a')}
+            </div>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold cursor-pointer">+ Add Category</button>
+          </form>
+          <div class="divide-y divide-slate-100 border border-slate-200 rounded-xl max-h-60 overflow-y-auto">
+            ${appState.inventoryCategories.map(c => `
+              <div class="px-4 py-2.5 flex items-center justify-between">
+                ${renderColorBadge(c.name, c.color)}
+                <button type="button" onclick="deleteInventoryCategory('${c.id}')" class="px-2.5 py-1 rounded bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white text-xs font-bold cursor-pointer">Delete</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `);
+    }
+
+    function handleAddInventoryCategory(e) {
+      e.preventDefault();
+      const name = document.getElementById('new-icat-name').value.trim();
+      const color = document.getElementById('new-icat-color').value || '#1e3a8a';
+      if (!name) return;
+      appState.inventoryCategories.push({ id: 'icat_' + Date.now(), name, color });
+      saveState();
+      logActivity('Inventory Category Added', `Added inventory category "${name}"`);
+      openManageInventoryCategoriesModal();
+      renderApp();
+    }
+
+    function deleteInventoryCategory(catId) {
+      appState.inventoryCategories = (appState.inventoryCategories || []).filter(c => c.id !== catId);
+      saveState();
+      openManageInventoryCategoriesModal();
       renderApp();
     }
 
     // =========================================================================
-    // 11. VIEW 7: EXPENSES & DELETE SUPPORT
+    // 18. VIEW 11: EXPENSES (WITH CATEGORIES & DELETE)
     // =========================================================================
     function renderExpensesView() {
-      const { startDate, endDate, preset, category } = expenseFilter;
-      const inRange = (d) => (!startDate || d >= startDate) && (!endDate || d <= endDate);
-      const filtered = appState.expenses
-        .filter(e => inRange(e.date) && (category === 'ALL' || e.category === category))
-        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const { startDate, endDate, category } = expenseFilter;
+      const filtered = appState.expenses.filter(e => {
+        if (startDate && e.date < startDate) return false;
+        if (endDate && e.date > endDate) return false;
+        if (category !== 'ALL' && e.category !== category) return false;
+        return true;
+      });
       const totalExp = filtered.reduce((s, e) => s + (Number(e.amount) || 0), 0);
 
       return `
         <div class="space-y-6">
           <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
+            ${renderTimelinePresetBar(expenseFilter, 'expenseFilter')}
             <div class="flex flex-wrap items-center gap-2">
-              <div class="bg-slate-100 p-1 rounded-xl inline-flex flex-wrap gap-1">
-                ${[
-                  { id: 'all_time', label: 'All Time' },
-                  { id: 'this_month', label: 'This Month' },
-                  { id: 'last_month', label: 'Last Month' },
-                  { id: 'this_year', label: 'This Year' }
-                ].map(p => `
-                  <button onclick="expenseFilter.preset='${p.id}'; Object.assign(expenseFilter, computePresetBounds('${p.id}', expenseFilter.startDate, expenseFilter.endDate)); renderApp()"
-                    class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${preset === p.id ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600'}">
-                    ${p.label}
-                  </button>
-                `).join('')}
-              </div>
-              <input type="date" value="${escapeHtml(startDate)}" onchange="expenseFilter.preset='custom'; expenseFilter.startDate=this.value; renderApp()" class="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold" />
-              <input type="date" value="${escapeHtml(endDate)}" onchange="expenseFilter.preset='custom'; expenseFilter.endDate=this.value; renderApp()" class="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold" />
               <select onchange="expenseFilter.category=this.value; renderApp()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold bg-white">
                 <option value="ALL" ${category === 'ALL' ? 'selected' : ''}>All Categories</option>
-                ${appState.expenseCategories.map(c => `<option value="${escapeHtml(c.name)}" ${category === c.name ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                ${(appState.expenseCategories || []).map(c => `<option value="${escapeHtml(c.name)}" ${category === c.name ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
               </select>
-            </div>
-            <div class="flex items-center gap-2">
               <div class="px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs font-extrabold text-rose-800">
                 Total: ${formatMMK(totalExp)}
               </div>
+              ${appState.currentUser && appState.currentUser.role === 'admin' ? `
+                <button onclick="openManageExpenseCategoriesModal()" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold cursor-pointer">Categories</button>
+              ` : ''}
               <button onclick="openRecordExpenseModal()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">+ Record Expense</button>
             </div>
           </div>
@@ -3225,21 +3336,21 @@
                   <tr>
                     <th class="px-5 py-3">Date</th>
                     <th class="px-5 py-3">Category</th>
-                    <th class="px-5 py-3">Description</th>
+                    <th class="px-5 py-3">Description & Notes</th>
                     <th class="px-5 py-3">Method</th>
                     <th class="px-5 py-3 text-right">Amount</th>
                     <th class="px-5 py-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
-                  ${filtered.length === 0 ? `<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">No expenses logged in this period.</td></tr>` : filtered.map(e => `
+                  ${filtered.length === 0 ? `<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">No expense entries match this filter.</td></tr>` : filtered.map(e => `
                     <tr class="hover:bg-slate-50">
-                      <td class="px-5 py-3 text-slate-500 font-semibold">${escapeHtml(e.date)}</td>
-                      <td class="px-5 py-3">${renderColorBadge(e.category, getExpenseCategoryColor(e.category))}</td>
-                      <td class="px-5 py-3 font-bold text-slate-800">${escapeHtml(e.description)}</td>
-                      <td class="px-5 py-3">${escapeHtml(e.method)}</td>
-                      <td class="px-5 py-3 text-right font-extrabold text-rose-600">${formatMMK(e.amount)}</td>
-                      <td class="px-5 py-3 text-right">
+                      <td class="px-5 py-3.5 font-bold text-slate-900 whitespace-nowrap">${escapeHtml(e.date)}</td>
+                      <td class="px-5 py-3.5">${renderColorBadge(e.category, getExpenseCategoryColor(e.category))}</td>
+                      <td class="px-5 py-3.5"><div class="font-bold text-slate-900">${escapeHtml(e.description)}</div><div class="text-slate-500">${escapeHtml(e.notes || '')}</div></td>
+                      <td class="px-5 py-3.5">${escapeHtml(e.method)}</td>
+                      <td class="px-5 py-3.5 text-right font-extrabold text-rose-600">${formatMMK(e.amount)}</td>
+                      <td class="px-5 py-3.5 text-right">
                         <button onclick="openDeleteExpenseModal('${e.id}')" class="px-2.5 py-1 rounded bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold cursor-pointer">Delete</button>
                       </td>
                     </tr>
@@ -3259,22 +3370,22 @@
             <h3 class="text-lg font-bold text-slate-900">Record Operational Expense</h3>
             <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
           </div>
-          <form onsubmit="handleAddExpense(event)" class="mt-4 space-y-4">
+          <form onsubmit="handleRecordExpense(event)" class="mt-4 space-y-4">
             <div class="grid grid-cols-2 gap-3">
-              <div><label class="block text-xs font-semibold mb-1">Date *</label><input id="exp-date" type="date" required value="${getTodayDate()}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Date *</label><input id="exp-new-date" type="date" required value="${getTodayDate()}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
               <div>
                 <label class="block text-xs font-semibold mb-1">Category *</label>
-                <select id="exp-cat" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
-                  ${appState.expenseCategories.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('')}
+                <select id="exp-new-cat" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                  ${(appState.expenseCategories || []).map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('')}
                 </select>
               </div>
             </div>
-            <div><label class="block text-xs font-semibold mb-1">Description *</label><input id="exp-desc" type="text" required placeholder="e.g., Campus electricity bill" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            <div><label class="block text-xs font-semibold mb-1">Description *</label><input id="exp-new-desc" type="text" required placeholder="e.g., Monthly Campus Electricity Bill" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
             <div class="grid grid-cols-2 gap-3">
-              <div><label class="block text-xs font-semibold mb-1">Amount (MMK) *</label><input id="exp-amt" type="number" required min="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold text-rose-700" /></div>
-              <div><label class="block text-xs font-semibold mb-1">Payment Method</label><select id="exp-method" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">${renderPaymentMethodOptions('Cash')}</select></div>
+              <div><label class="block text-xs font-semibold mb-1">Amount (MMK) *</label><input id="exp-new-amt" type="number" required min="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold text-rose-700" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Payment Method</label><select id="exp-new-method" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">${renderPaymentMethodOptions('Cash')}</select></div>
             </div>
-            <div><label class="block text-xs font-semibold mb-1">Notes</label><input id="exp-notes" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            <div><label class="block text-xs font-semibold mb-1">Notes</label><input id="exp-new-notes" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
             <div class="flex justify-end gap-2 pt-2">
               <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
               <button type="submit" class="px-5 py-2 rounded-xl bg-rose-600 text-white text-sm font-semibold cursor-pointer">Save Expense</button>
@@ -3284,18 +3395,18 @@
       `);
     }
 
-    function handleAddExpense(e) {
+    function handleRecordExpense(e) {
       e.preventDefault();
       const exp = {
         id: 'exp_' + Date.now(),
-        date: document.getElementById('exp-date').value,
-        category: document.getElementById('exp-cat').value,
-        description: document.getElementById('exp-desc').value.trim(),
-        amount: Number(document.getElementById('exp-amt').value) || 0,
-        method: document.getElementById('exp-method').value,
+        date: document.getElementById('exp-new-date').value,
+        category: document.getElementById('exp-new-cat').value,
+        description: document.getElementById('exp-new-desc').value.trim(),
+        amount: Number(document.getElementById('exp-new-amt').value) || 0,
+        method: document.getElementById('exp-new-method').value,
         classId: '',
         batchId: '',
-        notes: document.getElementById('exp-notes').value.trim(),
+        notes: document.getElementById('exp-new-notes').value.trim(),
         recordedBy: appState.currentUser.username,
         editHistory: []
       };
@@ -3313,13 +3424,13 @@
       openModal(`
         <div class="p-6 space-y-4">
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-            <h3 class="text-lg font-bold text-rose-700">Delete Expense Record?</h3>
+            <h3 class="text-lg font-bold text-rose-700">Delete Expense Entry?</h3>
             <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
           </div>
           <p class="text-sm text-slate-600">Are you sure you want to delete <strong>${escapeHtml(exp.description)}</strong> (${formatMMK(exp.amount)})?</p>
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
-            <button type="button" onclick="confirmDeleteExpense('${exp.id}')" class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold cursor-pointer">Yes, Delete Expense</button>
+            <button type="button" onclick="confirmDeleteExpense('${exp.id}')" class="px-5 py-2 rounded-xl bg-rose-600 text-white text-sm font-bold cursor-pointer">Yes, Delete</button>
           </div>
         </div>
       `);
@@ -3337,147 +3448,62 @@
       renderApp();
     }
 
-    // =========================================================================
-    // 12. VIEW 8: PROFIT & LOSS STATEMENT (A4 PRINT / PDF)
-    // =========================================================================
-    function renderPnLView() {
-      const { startDate, endDate } = pnlFilter;
-      const inRange = (d) => (!startDate || d >= startDate) && (!endDate || d <= endDate);
-
-      const tuitionRev = appState.payments.filter(p => inRange(p.date)).reduce((s, p) => s + Number(p.amount), 0);
-      const otherRev = appState.otherIncomes.filter(o => inRange(o.date)).reduce((s, o) => s + Number(o.amount), 0);
-      const totalRev = tuitionRev + otherRev;
-
-      const expByCat = {};
-      appState.expenses.filter(e => inRange(e.date)).forEach(e => {
-        expByCat[e.category] = (expByCat[e.category] || 0) + (Number(e.amount) || 0);
-      });
-      const totalExp = Object.values(expByCat).reduce((s, v) => s + v, 0);
-      const netProfit = totalRev - totalExp;
-
-      return `
-        <div class="space-y-6">
-          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3 no-print">
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-bold text-slate-500">Statement Period:</span>
-              <input type="date" value="${escapeHtml(startDate)}" onchange="pnlFilter.startDate=this.value; renderApp()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold" />
-              <span class="text-slate-400 text-xs">to</span>
-              <input type="date" value="${escapeHtml(endDate)}" onchange="pnlFilter.endDate=this.value; renderApp()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold" />
-            </div>
-            <div class="flex gap-2">
-              <button onclick="window.print()" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold flex items-center gap-1.5 cursor-pointer">
-                <i data-lucide="printer" class="w-3.5 h-3.5"></i><span>Print A4</span>
-              </button>
-              <button onclick="downloadCurrentPrintableAreaAsPDF('SKILLAid_PnL_${startDate}_to_${endDate}.pdf', 10)" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer">
-                <i data-lucide="file-down" class="w-3.5 h-3.5"></i><span>PDF (A4)</span>
-              </button>
-            </div>
+    function openManageExpenseCategoriesModal() {
+      if (!appState.expenseCategories) appState.expenseCategories = [];
+      openModal(`
+        <div class="p-6 space-y-4">
+          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <h3 class="text-lg font-bold text-slate-900">Manage Expense Categories</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
           </div>
-
-          <div id="printable-area" class="bg-white p-8 rounded-2xl border border-slate-200 shadow-xs max-w-4xl mx-auto space-y-6">
-            <div class="border-b-2 border-slate-900 pb-4 flex items-center justify-between">
-              <div class="flex items-center gap-3">
-                ${renderBrandLogoMark('#031862', 'w-12 h-14')}
-                <div>
-                  ${renderBrandWordmark('md')}
-                  <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(INSTITUTE_BRANDING.address)}</div>
-                </div>
-              </div>
-              <div class="text-right">
-                <div class="text-lg font-extrabold text-slate-900">PROFIT & LOSS STATEMENT</div>
-                <div class="text-xs text-slate-500">${escapeHtml(startDate)} to ${escapeHtml(endDate)}</div>
-              </div>
-            </div>
-
+          <form onsubmit="handleAddExpenseCategory(event)" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
             <div>
-              <h4 class="text-xs font-extrabold uppercase tracking-wider text-emerald-700 mb-2">1. Operating Revenue</h4>
-              <div class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden text-sm">
-                <div class="px-4 py-2.5 flex justify-between"><span>Tuition Fee Collections</span><span class="font-bold">${formatMMK(tuitionRev)}</span></div>
-                <div class="px-4 py-2.5 flex justify-between"><span>Other & Workshop Income</span><span class="font-bold">${formatMMK(otherRev)}</span></div>
-                <div class="px-4 py-3 flex justify-between bg-emerald-50 font-extrabold text-emerald-900"><span>Total Gross Revenue</span><span>${formatMMK(totalRev)}</span></div>
-              </div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">New Expense Category *</label>
+              <input id="new-ecat-name" type="text" required placeholder="e.g., Internet & Wi-Fi" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
             </div>
-
             <div>
-              <h4 class="text-xs font-extrabold uppercase tracking-wider text-rose-700 mb-2">2. Operating Expenses</h4>
-              <div class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden text-sm">
-                ${Object.keys(expByCat).length === 0
-                  ? `<div class="px-4 py-3 text-slate-400">No expenses recorded in this period.</div>`
-                  : Object.entries(expByCat).map(([cat, val]) => `
-                    <div class="px-4 py-2.5 flex justify-between"><span>${escapeHtml(cat)}</span><span class="font-bold">${formatMMK(val)}</span></div>
-                  `).join('')}
-                <div class="px-4 py-3 flex justify-between bg-rose-50 font-extrabold text-rose-900"><span>Total Operating Expenses</span><span>${formatMMK(totalExp)}</span></div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Badge Color</label>
+              ${renderColorPickerWidget('new-ecat-color', '#f43f5e')}
+            </div>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer">+ Add Category</button>
+          </form>
+          <div class="divide-y divide-slate-100 border border-slate-200 rounded-xl max-h-60 overflow-y-auto">
+            ${appState.expenseCategories.map(c => `
+              <div class="px-4 py-2.5 flex items-center justify-between">
+                ${renderColorBadge(c.name, c.color)}
+                <button type="button" onclick="deleteExpenseCategory('${c.id}')" class="px-2.5 py-1 rounded bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white text-xs font-bold cursor-pointer">Delete</button>
               </div>
-            </div>
-
-            <div class="p-4 rounded-xl border-2 ${netProfit >= 0 ? 'border-emerald-600 bg-emerald-50/60 text-emerald-950' : 'border-rose-600 bg-rose-50/60 text-rose-950'} flex items-center justify-between text-base font-extrabold">
-              <span>NET OPERATING ${netProfit >= 0 ? 'PROFIT' : 'LOSS'}</span>
-              <span>${formatMMK(netProfit)}</span>
-            </div>
+            `).join('')}
           </div>
         </div>
-      `;
+      `);
+    }
+
+    function handleAddExpenseCategory(e) {
+      e.preventDefault();
+      const name = document.getElementById('new-ecat-name').value.trim();
+      const color = document.getElementById('new-ecat-color').value || '#f43f5e';
+      if (!name) return;
+      appState.expenseCategories.push({ id: 'ecat_' + Date.now(), name, color });
+      saveState();
+      logActivity('Expense Category Added', `Added expense category "${name}"`);
+      openManageExpenseCategoriesModal();
+      renderApp();
+    }
+
+    function deleteExpenseCategory(catId) {
+      appState.expenseCategories = (appState.expenseCategories || []).filter(c => c.id !== catId);
+      saveState();
+      openManageExpenseCategoriesModal();
+      renderApp();
     }
 
     // =========================================================================
-    // 13. VIEW 9: VISUAL ANALYTICS
-    // =========================================================================
-    function renderAnalyticsView() {
-      return `
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-            <h3 class="font-bold text-slate-900 text-sm mb-4">Revenue vs. Expenses Overview</h3>
-            <div class="h-72"><canvas id="chart-rev-exp"></canvas></div>
-          </div>
-          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-            <h3 class="font-bold text-slate-900 text-sm mb-4">Student Enrollment by Course</h3>
-            <div class="h-72"><canvas id="chart-course-dist"></canvas></div>
-          </div>
-        </div>
-      `;
-    }
-
-    function initAnalyticsCharts() {
-      const ctx1 = document.getElementById('chart-rev-exp');
-      const ctx2 = document.getElementById('chart-course-dist');
-      if (ctx1 && typeof Chart !== 'undefined') {
-        const totalRev = appState.payments.reduce((s, p) => s + Number(p.amount), 0) + appState.otherIncomes.reduce((s, o) => s + Number(o.amount), 0);
-        const totalExp = appState.expenses.reduce((s, e) => s + Number(e.amount), 0);
-        chartInstances.revExp = new Chart(ctx1, {
-          type: 'bar',
-          data: {
-            labels: ['Collected Revenue', 'Total Expenses'],
-            datasets: [{
-              label: 'MMK',
-              data: [totalRev, totalExp],
-              backgroundColor: ['#10b981', '#f43f5e'],
-              borderRadius: 10
-            }]
-          },
-          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
-        });
-      }
-      if (ctx2 && typeof Chart !== 'undefined') {
-        chartInstances.courseDist = new Chart(ctx2, {
-          type: 'doughnut',
-          data: {
-            labels: appState.classes.map(c => `${c.code} (${c.name})`),
-            datasets: [{
-              data: appState.classes.map(c => appState.students.filter(s => s.classId === c.id).length),
-              backgroundColor: appState.classes.map(c => c.color || '#1e3a8a')
-            }]
-          },
-          options: { responsive: true, maintainAspectRatio: false }
-        });
-      }
-    }
-
-    // =========================================================================
-    // 14. STUDENTS TABLE ROWS, A4 ROSTER PRINT/PDF & DELETE STUDENT MODAL
+    // 18B. STUDENTS TABLE ROWS, PRINT/PDF ROSTER & DELETE STUDENT
     // =========================================================================
     function renderStudentsTableRows(list) {
-      if (list.length === 0) {
-        return `<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400 text-xs">No students match the current filter.</td></tr>`;
+      if (!list || list.length === 0) {
+        return `<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">No students match the current filter.</td></tr>`;
       }
       return list.map(s => {
         const cls = appState.classes.find(c => c.id === s.classId);
@@ -3485,37 +3511,37 @@
         const paid = getStudentPaidTotal(s.id);
         const rem = getStudentRemainingCredit(s);
         return `
-          <tr class="hover:bg-slate-50/90 transition">
+          <tr class="hover:bg-slate-50">
             <td class="px-5 py-3.5">
               <div class="flex items-center gap-3">
                 ${renderStudentAvatar(s, 'w-9 h-9 text-xs')}
                 <div>
                   <div class="flex items-center gap-2">
                     ${renderColorBadge(s.studentCode, cls ? cls.color : '#1e3a8a')}
-                    <button onclick="openStudentProfile('${s.id}')" class="font-bold text-slate-900 hover:text-indigo-600 text-left cursor-pointer">
+                    <button type="button" onclick="openStudentProfile('${s.id}')" class="font-bold text-slate-900 hover:text-indigo-600 text-left cursor-pointer">
                       ${escapeHtml(s.nameEnglish || '—')}
                     </button>
                   </div>
-                  <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(s.nameMyanmar || '')}</div>
+                  <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(s.nameMyanmar || '')}</div>
                 </div>
               </div>
             </td>
             <td class="px-5 py-3.5 font-mono text-xs text-slate-700">${escapeHtml(s.nrc || '—')}</td>
-            <td class="px-5 py-3.5 text-xs">
+            <td class="px-5 py-3.5">
               <div class="font-semibold text-slate-800">${escapeHtml(s.phone || '—')}</div>
-              <div class="text-slate-400">Reg: ${escapeHtml(s.registrationDate || '')}</div>
+              <div class="text-[11px] text-slate-400">Reg: ${escapeHtml(s.registrationDate || '—')}</div>
             </td>
-            <td class="px-5 py-3.5 text-right text-xs">
+            <td class="px-5 py-3.5 text-right">
               <div class="font-bold text-emerald-600">${formatMMK(paid)}</div>
-              <div class="text-slate-400">of ${formatMMK(netFee)}</div>
+              <div class="text-[11px] text-slate-400">of ${formatMMK(netFee)}</div>
             </td>
-            <td class="px-5 py-3.5 text-right text-xs">
-              <span class="font-extrabold ${rem > 0 ? 'text-amber-600' : 'text-emerald-600'}">${formatMMK(rem)}</span>
+            <td class="px-5 py-3.5 text-right font-extrabold ${rem > 0 ? 'text-amber-600' : 'text-emerald-600'}">
+              ${rem > 0 ? formatMMK(rem) : 'Paid Full'}
             </td>
-            <td class="px-5 py-3.5 text-right space-x-1 whitespace-nowrap">
-              <button onclick="openStudentProfile('${s.id}')" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white text-xs font-bold transition cursor-pointer">Profile</button>
-              <button onclick="proceedToPaymentForStudent('${s.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white text-xs font-bold transition cursor-pointer">+ Pay</button>
-              <button onclick="openDeleteStudentModal('${s.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white text-xs font-bold transition cursor-pointer">Delete</button>
+            <td class="px-5 py-3.5 text-right whitespace-nowrap space-x-1">
+              <button type="button" onclick="openStudentProfile('${s.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-800 text-xs font-bold cursor-pointer">View Profile</button>
+              <button type="button" onclick="proceedToPaymentForStudent('${s.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white text-xs font-bold cursor-pointer">+ Pay</button>
+              <button type="button" onclick="openDeleteStudentModal('${s.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white text-xs font-bold cursor-pointer">Delete</button>
             </td>
           </tr>
         `;
@@ -3525,7 +3551,7 @@
     function openDeleteStudentModal(studentId) {
       const stu = appState.students.find(s => s.id === studentId);
       if (!stu) return;
-      const payCount = appState.payments.filter(p => p.studentId === stu.id).length;
+      const payCount = appState.payments.filter(p => p.studentId === studentId).length;
       openModal(`
         <div class="p-6 space-y-4">
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -3533,17 +3559,17 @@
             <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
           </div>
           <p class="text-sm text-slate-600">
-            Are you sure you want to delete <strong>${escapeHtml(getStudentDisplayName(stu))} (${escapeHtml(stu.studentCode)})</strong> from the student directory?
+            You are about to delete <strong>${escapeHtml(stu.studentCode)} — ${escapeHtml(getStudentDisplayName(stu))}</strong> from the student registry.
           </p>
           ${payCount > 0 ? `
             <label class="flex items-center gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900 cursor-pointer">
-              <input id="del-stu-payments" type="checkbox" checked class="rounded text-rose-600" />
-              <span>Also delete ${payCount} associated tuition payment receipt(s) for this student</span>
+              <input id="del-stu-payments-chk" type="checkbox" checked class="rounded text-rose-600" />
+              <span>Also delete ${payCount} associated tuition payment receipt(s) from the Revenue Ledger</span>
             </label>
           ` : ''}
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
-            <button type="button" onclick="confirmDeleteStudent('${stu.id}')" class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold cursor-pointer">Yes, Delete Student</button>
+            <button type="button" onclick="confirmDeleteStudent('${stu.id}')" class="px-5 py-2 rounded-xl bg-rose-600 text-white text-sm font-bold cursor-pointer">Yes, Delete Student</button>
           </div>
         </div>
       `);
@@ -3552,36 +3578,38 @@
     function confirmDeleteStudent(studentId) {
       const idx = appState.students.findIndex(s => s.id === studentId);
       if (idx === -1) return;
-      const stu = appState.students.splice(idx, 1)[0];
-      const delPayCb = document.getElementById('del-stu-payments');
-      if (delPayCb && delPayCb.checked) {
+      const removed = appState.students.splice(idx, 1)[0];
+      const delPaysChk = document.getElementById('del-stu-payments-chk');
+      if (delPaysChk && delPaysChk.checked) {
         appState.payments = appState.payments.filter(p => p.studentId !== studentId);
       }
       saveState();
-      logActivity('Student Deleted', `Deleted student ${getStudentDisplayName(stu)} (${stu.studentCode})`);
+      logActivity('Student Deleted', `Deleted student ${removed.studentCode} (${getStudentDisplayName(removed)})`);
       closeModal();
-      showToast(`Deleted ${stu.studentCode}`);
-      if (activeRoute === 'student_profile') navigateTo('students');
-      else renderApp();
+      showToast(`Deleted student ${removed.studentCode}`);
+      if (activeRoute === 'student_profile') {
+        navigateTo('students');
+      } else {
+        renderApp();
+      }
     }
 
     function exportFilteredStudentsCSV() {
-      const rows = getFilteredStudentsList();
-      const csv = [
-        ['Student Code', 'English Name', 'Myanmar Name', 'NRC', 'Phone', 'Reg Date', 'Net Fee', 'Paid', 'Remaining'].join(','),
-        ...rows.map(s => [
-          `"${s.studentCode}"`,
-          `"${(s.nameEnglish || '').replace(/"/g, '""')}"`,
-          `"${(s.nameMyanmar || '').replace(/"/g, '""')}"`,
-          `"${(s.nrc || '').replace(/"/g, '""')}"`,
-          `"${(s.phone || '').replace(/"/g, '""')}"`,
-          `"${s.registrationDate || ''}"`,
-          getStudentNetFee(s),
-          getStudentPaidTotal(s.id),
-          getStudentRemainingCredit(s)
-        ].join(','))
-      ].join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const list = getFilteredStudentsList();
+      const headers = ['Student ID', 'English Name', 'Myanmar Name', 'NRC Number', 'Phone', 'Reg Date', 'Net Fee (MMK)', 'Paid (MMK)', 'Remaining (MMK)'];
+      const rows = list.map(s => [
+        s.studentCode,
+        s.nameEnglish || '',
+        s.nameMyanmar || '',
+        s.nrc || '',
+        s.phone || '',
+        s.registrationDate || '',
+        getStudentNetFee(s),
+        getStudentPaidTotal(s.id),
+        getStudentRemainingCredit(s)
+      ]);
+      const csv = [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -3591,27 +3619,27 @@
     }
 
     function printFilteredStudentsList(asPDF = false) {
-      const rows = getFilteredStudentsList();
+      const list = getFilteredStudentsList();
       const cls = studentFilters.classId !== 'ALL' ? appState.classes.find(c => c.id === studentFilters.classId) : null;
       const batch = cls && studentFilters.batchId !== 'ALL' ? cls.batches.find(b => b.id === studentFilters.batchId) : null;
-      const subtitle = cls
-        ? `${cls.code} — ${cls.name}${batch ? ` • Batch ${batch.code} (${batch.name})` : ''}`
-        : 'All Active Courses & Batches';
+      const rosterTitle = cls
+        ? `${cls.code} — ${cls.name}${batch ? ` (Batch ${batch.code} — ${batch.name})` : ''}`
+        : 'All Registered Students Roster';
 
-      const rosterHtml = `
-        <div class="p-6 bg-white text-slate-900 space-y-5">
-          <div class="border-b-2 border-slate-900 pb-3 flex items-center justify-between gap-4">
+      const sheetHtml = `
+        <div class="p-6 bg-white text-slate-900 space-y-4">
+          <div class="flex items-center justify-between border-b-2 border-slate-900 pb-3 gap-4">
             <div class="flex items-center gap-3">
-              ${renderBrandLogoMark('#031862', 'w-12 h-14')}
+              ${renderBrandLogoMark('#031862', 'w-11 h-12')}
               <div>
-                ${renderBrandWordmark('md')}
-                <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(INSTITUTE_BRANDING.address)}</div>
+                ${renderBrandWordmark('sm')}
+                <div class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(INSTITUTE_BRANDING.address)} • Tel: ${escapeHtml(INSTITUTE_BRANDING.phone)}</div>
               </div>
             </div>
             <div class="text-right">
-              <div class="text-base font-extrabold text-slate-900">STUDENT BATCH ROSTER</div>
-              <div class="text-xs font-bold text-indigo-700">${escapeHtml(subtitle)}</div>
-              <div class="text-[11px] text-slate-500">Printed: ${getTodayDate()} • Total: ${rows.length}</div>
+              <div class="text-sm font-extrabold uppercase text-slate-900">Student Roster</div>
+              <div class="text-xs font-bold text-indigo-700">${escapeHtml(rosterTitle)}</div>
+              <div class="text-[10px] text-slate-500">Printed: ${getTodayDate()} • Total: ${list.length}</div>
             </div>
           </div>
 
@@ -3620,23 +3648,27 @@
               <tr class="border-b-2 border-slate-800 bg-slate-100 text-slate-700 uppercase text-[10px]">
                 <th class="py-2 px-2">#</th>
                 <th class="py-2 px-2">Student ID</th>
-                <th class="py-2 px-2">Name (English / Myanmar)</th>
+                <th class="py-2 px-2">Full Name</th>
                 <th class="py-2 px-2">NRC Number</th>
                 <th class="py-2 px-2">Phone</th>
-                <th class="py-2 px-2 text-right">Remaining</th>
+                <th class="py-2 px-2 text-right">Balance Due</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-200">
-              ${rows.map((s, i) => {
+              ${list.map((s, idx) => {
                 const sCls = appState.classes.find(c => c.id === s.classId);
+                const rem = getStudentRemainingCredit(s);
                 return `
                   <tr>
-                    <td class="py-2 px-2 text-slate-500">${i + 1}</td>
+                    <td class="py-2 px-2 text-slate-500">${idx + 1}</td>
                     <td class="py-2 px-2">${renderColorBadge(s.studentCode, sCls ? sCls.color : '#1e3a8a')}</td>
-                    <td class="py-2 px-2 font-bold">${escapeHtml(getStudentDisplayName(s))}</td>
+                    <td class="py-2 px-2">
+                      <div class="font-bold text-slate-900">${escapeHtml(s.nameEnglish || '—')}</div>
+                      ${s.nameMyanmar ? `<div class="text-[10px] text-slate-500">${escapeHtml(s.nameMyanmar)}</div>` : ''}
+                    </td>
                     <td class="py-2 px-2 font-mono text-[11px]">${escapeHtml(s.nrc || '—')}</td>
                     <td class="py-2 px-2">${escapeHtml(s.phone || '—')}</td>
-                    <td class="py-2 px-2 text-right font-bold">${formatMMK(getStudentRemainingCredit(s))}</td>
+                    <td class="py-2 px-2 text-right font-bold ${rem > 0 ? 'text-amber-700' : 'text-emerald-700'}">${rem > 0 ? formatMMK(rem) : 'Paid'}</td>
                   </tr>
                 `;
               }).join('')}
@@ -3648,22 +3680,333 @@
       if (asPDF) {
         const tempDiv = document.createElement('div');
         tempDiv.style.width = '740px';
-        tempDiv.innerHTML = rosterHtml;
+        tempDiv.innerHTML = sheetHtml;
         document.body.appendChild(tempDiv);
-        downloadElementAsPDF(tempDiv, `SKILLAid_Roster_${getTodayDate()}.pdf`, 10);
+        downloadElementAsPDF(tempDiv, `SKILLAid_Roster_${getTodayDate()}.pdf`);
         setTimeout(() => tempDiv.remove(), 1200);
         return;
       }
 
       const wrapper = document.getElementById('global-print-wrapper');
       wrapper.classList.remove('hidden');
-      wrapper.innerHTML = `<div id="printable-area">${rosterHtml}</div>`;
+      wrapper.innerHTML = `<div id="printable-area">${sheetHtml}</div>`;
       window.print();
       setTimeout(() => { wrapper.classList.add('hidden'); wrapper.innerHTML = ''; }, 500);
     }
 
     // =========================================================================
-    // 15. VIEW 10: STAFF, BRANDING UPLOADER & AUDIT LOGS
+    // 18C. VIEW 12A: PROFIT & LOSS (P&L) STATEMENT
+    // =========================================================================
+    function renderPnLView() {
+      const { startDate, endDate } = pnlFilter;
+      const inRange = (d) => (!startDate || d >= startDate) && (!endDate || d <= endDate);
+
+      const filteredPays = appState.payments.filter(p => inRange(p.date));
+      const filteredOther = appState.otherIncomes.filter(o => inRange(o.date));
+      const tuitionRev = filteredPays.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      const otherRev = filteredOther.reduce((s, o) => s + (Number(o.amount) || 0), 0);
+      const totalRev = tuitionRev + otherRev;
+
+      // Revenue breakdown by course
+      const revByCourse = {};
+      filteredPays.forEach(p => {
+        const stu = appState.students.find(s => s.id === p.studentId);
+        const cls = stu ? appState.classes.find(c => c.id === stu.classId) : null;
+        const label = cls ? `${cls.code} — ${cls.name}` : 'General Tuition';
+        revByCourse[label] = (revByCourse[label] || 0) + (Number(p.amount) || 0);
+      });
+
+      const filteredExp = appState.expenses.filter(e => inRange(e.date));
+      const expByCat = {};
+      filteredExp.forEach(e => {
+        expByCat[e.category] = (expByCat[e.category] || 0) + (Number(e.amount) || 0);
+      });
+      const totalExp = filteredExp.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+      const netProfit = totalRev - totalExp;
+      const marginPct = totalRev > 0 ? ((netProfit / totalRev) * 100).toFixed(1) : '0.0';
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3 no-print">
+            ${renderTimelinePresetBar(pnlFilter, 'pnlFilter')}
+            <div class="flex gap-2">
+              <button onclick="window.print()" class="px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+                <i data-lucide="printer" class="w-3.5 h-3.5"></i><span>Print A4</span>
+              </button>
+              <button onclick="downloadCurrentPrintableAreaAsPDF('SKILLAid_PnL_${getTodayDate()}.pdf')" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+                <i data-lucide="file-down" class="w-3.5 h-3.5"></i><span>Download PDF</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="printable-area" class="bg-white p-8 rounded-2xl border border-slate-200 shadow-xs max-w-4xl mx-auto space-y-6">
+            <div class="flex items-start justify-between border-b-2 border-slate-900 pb-4 gap-4">
+              <div class="flex items-center gap-3">
+                ${renderBrandLogoMark('#031862', 'w-12 h-14')}
+                <div>
+                  ${renderBrandWordmark('md')}
+                  <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(INSTITUTE_BRANDING.address)} • Tel: ${escapeHtml(INSTITUTE_BRANDING.phone)}</div>
+                </div>
+              </div>
+              <div class="text-right">
+                <div class="text-base font-extrabold text-slate-900 uppercase">Income Statement (P&L)</div>
+                <div class="text-xs font-semibold text-indigo-700">${startDate || 'All Time Beginning'} to ${endDate || 'Present'}</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">Generated: ${getTodayDate()}</div>
+              </div>
+            </div>
+
+            <!-- Executive Summary Strip -->
+            <div class="grid grid-cols-3 gap-3">
+              <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
+                <div class="text-[10px] font-bold uppercase text-emerald-700">Gross Revenue</div>
+                <div class="text-base font-extrabold text-emerald-900 mt-0.5">${formatMMK(totalRev)}</div>
+              </div>
+              <div class="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200">
+                <div class="text-[10px] font-bold uppercase text-rose-700">Operating Expenses</div>
+                <div class="text-base font-extrabold text-rose-900 mt-0.5">${formatMMK(totalExp)}</div>
+              </div>
+              <div class="p-3.5 rounded-xl ${netProfit >= 0 ? 'bg-indigo-50/70 border-indigo-200' : 'bg-amber-50/70 border-amber-200'} border">
+                <div class="text-[10px] font-bold uppercase text-slate-600">Net Surplus / (Deficit)</div>
+                <div class="text-base font-extrabold ${netProfit >= 0 ? 'text-indigo-900' : 'text-rose-700'} mt-0.5">${formatMMK(netProfit)}</div>
+              </div>
+            </div>
+
+            <!-- 1. Revenue Breakdown -->
+            <div class="space-y-2">
+              <div class="text-xs font-extrabold uppercase tracking-wider text-emerald-700 border-b border-slate-200 pb-1">1. Operating Revenue Breakdown</div>
+              ${Object.entries(revByCourse).map(([courseLabel, amt]) => `
+                <div class="flex justify-between text-xs sm:text-sm py-1 pl-2">
+                  <span class="text-slate-700">Tuition — ${escapeHtml(courseLabel)}</span>
+                  <span class="font-bold text-slate-900">${formatMMK(amt)}</span>
+                </div>
+              `).join('')}
+              <div class="flex justify-between text-xs sm:text-sm py-1 pl-2">
+                <span class="text-slate-700">Workshops, Exams & Other Income (${filteredOther.length} entries)</span>
+                <span class="font-bold text-slate-900">${formatMMK(otherRev)}</span>
+              </div>
+              <div class="flex justify-between text-sm py-2.5 px-3 rounded-xl bg-emerald-50 font-extrabold text-emerald-900">
+                <span>Total Gross Operating Revenue</span>
+                <span>${formatMMK(totalRev)}</span>
+              </div>
+            </div>
+
+            <!-- 2. Expense Breakdown -->
+            <div class="space-y-2">
+              <div class="text-xs font-extrabold uppercase tracking-wider text-rose-700 border-b border-slate-200 pb-1">2. Operating Expenses by Category</div>
+              ${Object.keys(expByCat).length === 0
+                ? `<div class="text-xs text-slate-400 py-2">No expenses recorded in this period.</div>`
+                : Object.entries(expByCat).map(([cat, amt]) => `
+                  <div class="flex justify-between text-xs sm:text-sm py-1 pl-2">
+                    <span class="text-slate-700">${escapeHtml(cat)}</span>
+                    <span class="font-bold text-slate-900">${formatMMK(amt)}</span>
+                  </div>
+                `).join('')
+              }
+              <div class="flex justify-between text-sm py-2.5 px-3 rounded-xl bg-rose-50 font-extrabold text-rose-900">
+                <span>Total Operating Expenses</span>
+                <span>${formatMMK(totalExp)}</span>
+              </div>
+            </div>
+
+            <!-- Net Result Footer -->
+            <div class="p-4 rounded-2xl border-2 ${netProfit >= 0 ? 'border-emerald-600 bg-emerald-50/60' : 'border-rose-600 bg-rose-50/60'} flex items-center justify-between">
+              <div>
+                <div class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Net Operating Profit / (Loss)</div>
+                <div class="text-xs text-slate-500">Net Operating Margin: <strong>${marginPct}%</strong></div>
+              </div>
+              <div class="text-2xl font-black ${netProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${formatMMK(netProfit)}</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 18D. VIEW 12B: VISUAL ANALYTICS
+    // =========================================================================
+    function toggleAnalyticsBatchSelection(batchId) {
+      const allBatches = getAllBatchesLatestFirst('ALL');
+      if (!analyticsFilter.selectedBatchIds) {
+        analyticsFilter.selectedBatchIds = allBatches.map(b => b.id);
+      }
+      const idx = analyticsFilter.selectedBatchIds.indexOf(batchId);
+      if (idx === -1) analyticsFilter.selectedBatchIds.push(batchId);
+      else analyticsFilter.selectedBatchIds.splice(idx, 1);
+      renderApp();
+    }
+
+    function renderAnalyticsView() {
+      const { startDate, endDate } = analyticsFilter;
+      const inRange = (d) => (!startDate || d >= startDate) && (!endDate || d <= endDate);
+
+      const allBatches = getAllBatchesLatestFirst('ALL');
+      const activeBatchIds = analyticsFilter.selectedBatchIds || allBatches.map(b => b.id);
+
+      const filteredStudents = appState.students.filter(s => inRange(s.registrationDate) && activeBatchIds.includes(s.batchId));
+      const filteredPays = appState.payments.filter(p => inRange(p.date));
+      const filteredOther = appState.otherIncomes.filter(o => inRange(o.date));
+      const filteredExp = appState.expenses.filter(e => inRange(e.date));
+
+      const totalCollected = filteredPays.reduce((s, p) => s + (Number(p.amount) || 0), 0)
+        + filteredOther.reduce((s, o) => s + (Number(o.amount) || 0), 0);
+      const totalExpenses = filteredExp.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+      const netSurplus = totalCollected - totalExpenses;
+
+      return `
+        <div class="space-y-6">
+          <!-- Timeline Filter Bar -->
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
+            ${renderTimelinePresetBar(analyticsFilter, 'analyticsFilter')}
+            <button onclick="analyticsFilter.selectedBatchIds = null; renderApp()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer">Select All Batches</button>
+          </div>
+
+          <!-- KPI Strip -->
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
+              <div class="text-xs font-bold uppercase text-slate-400">Enrollments (Period)</div>
+              <div class="text-2xl font-extrabold text-slate-900 mt-1">${filteredStudents.length} Students</div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
+              <div class="text-xs font-bold uppercase text-slate-400">Cash Inflow (Period)</div>
+              <div class="text-2xl font-extrabold text-emerald-600 mt-1">${formatMMK(totalCollected)}</div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
+              <div class="text-xs font-bold uppercase text-slate-400">Cash Outflow (Period)</div>
+              <div class="text-2xl font-extrabold text-rose-600 mt-1">${formatMMK(totalExpenses)}</div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
+              <div class="text-xs font-bold uppercase text-slate-400">Net Cash Flow</div>
+              <div class="text-2xl font-extrabold ${netSurplus >= 0 ? 'text-indigo-600' : 'text-rose-600'} mt-1">${formatMMK(netSurplus)}</div>
+            </div>
+          </div>
+
+          <!-- Charts Grid -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
+              <h3 class="font-bold text-slate-900 text-sm mb-4">Monthly Revenue vs. Expenses (MMK)</h3>
+              <div class="h-72"><canvas id="chart-rev-exp"></canvas></div>
+            </div>
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
+              <h3 class="font-bold text-slate-900 text-sm mb-4">Expense Breakdown by Category</h3>
+              <div class="h-72"><canvas id="chart-exp-cat"></canvas></div>
+            </div>
+          </div>
+
+          <!-- Batch-by-Batch Comparison Chart & Checkboxes -->
+          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="font-bold text-slate-900 text-sm">Batch-by-Batch Tuition Collection & Enrollment Comparison</h3>
+                <p class="text-xs text-slate-500">Toggle batches below to compare intake performance</p>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${allBatches.map(b => {
+                  const checked = activeBatchIds.includes(b.id);
+                  return `
+                    <button type="button" onclick="toggleAnalyticsBatchSelection('${b.id}')"
+                      class="px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer ${checked ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 text-slate-600 border-slate-200'}">
+                      ${escapeHtml(b.classCode)} B${escapeHtml(b.code)}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+            <div class="h-72"><canvas id="chart-batch-comp"></canvas></div>
+          </div>
+        </div>
+      `;
+    }
+
+    function initAnalyticsCharts() {
+      if (typeof Chart === 'undefined') return;
+      const { startDate, endDate } = analyticsFilter;
+      const inRange = (d) => (!startDate || d >= startDate) && (!endDate || d <= endDate);
+
+      const revExpCanvas = document.getElementById('chart-rev-exp');
+      const expCatCanvas = document.getElementById('chart-exp-cat');
+      const batchCompCanvas = document.getElementById('chart-batch-comp');
+
+      const filteredPays = appState.payments.filter(p => inRange(p.date));
+      const filteredOther = appState.otherIncomes.filter(o => inRange(o.date));
+      const filteredExp = appState.expenses.filter(e => inRange(e.date));
+
+      if (revExpCanvas) {
+        const monthsSet = new Set();
+        filteredPays.forEach(p => { if (p.date) monthsSet.add(p.date.slice(0, 7)); });
+        filteredOther.forEach(o => { if (o.date) monthsSet.add(o.date.slice(0, 7)); });
+        filteredExp.forEach(e => { if (e.date) monthsSet.add(e.date.slice(0, 7)); });
+        const months = Array.from(monthsSet).sort();
+
+        const revSeries = months.map(m =>
+          filteredPays.filter(p => (p.date || '').startsWith(m)).reduce((s, p) => s + Number(p.amount), 0) +
+          filteredOther.filter(o => (o.date || '').startsWith(m)).reduce((s, o) => s + Number(o.amount), 0)
+        );
+        const expSeries = months.map(m =>
+          filteredExp.filter(e => (e.date || '').startsWith(m)).reduce((s, e) => s + Number(e.amount), 0)
+        );
+
+        chartInstances.revExp = new Chart(revExpCanvas, {
+          type: 'bar',
+          data: {
+            labels: months,
+            datasets: [
+              { label: 'Revenue (MMK)', data: revSeries, backgroundColor: '#10b981', borderRadius: 6 },
+              { label: 'Expenses (MMK)', data: expSeries, backgroundColor: '#f43f5e', borderRadius: 6 }
+            ]
+          },
+          options: { responsive: true, maintainAspectRatio: false }
+        });
+      }
+
+      if (expCatCanvas) {
+        const catTotals = {};
+        filteredExp.forEach(e => {
+          catTotals[e.category] = (catTotals[e.category] || 0) + (Number(e.amount) || 0);
+        });
+        const labels = Object.keys(catTotals);
+        const values = Object.values(catTotals);
+        const colors = labels.map(l => getExpenseCategoryColor(l));
+
+        chartInstances.expCat = new Chart(expCatCanvas, {
+          type: 'doughnut',
+          data: {
+            labels,
+            datasets: [{ data: values, backgroundColor: colors }]
+          },
+          options: { responsive: true, maintainAspectRatio: false }
+        });
+      }
+
+      if (batchCompCanvas) {
+        const allBatches = getAllBatchesLatestFirst('ALL');
+        const activeBatchIds = analyticsFilter.selectedBatchIds || allBatches.map(b => b.id);
+        const selectedBatches = allBatches.filter(b => activeBatchIds.includes(b.id)).reverse();
+
+        const labels = selectedBatches.map(b => `${b.classCode} Batch ${b.code}`);
+        const collectedPerBatch = selectedBatches.map(b => {
+          const batchStudentIds = new Set(appState.students.filter(s => s.batchId === b.id).map(s => s.id));
+          return filteredPays.filter(p => batchStudentIds.has(p.studentId)).reduce((s, p) => s + Number(p.amount), 0);
+        });
+        const remainingPerBatch = selectedBatches.map(b => {
+          return appState.students.filter(s => s.batchId === b.id).reduce((s, stu) => s + getStudentRemainingCredit(stu), 0);
+        });
+
+        chartInstances.batchComp = new Chart(batchCompCanvas, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [
+              { label: 'Collected Tuition (MMK)', data: collectedPerBatch, backgroundColor: '#4f46e5', borderRadius: 6 },
+              { label: 'Remaining Credits (MMK)', data: remainingPerBatch, backgroundColor: '#f59e0b', borderRadius: 6 }
+            ]
+          },
+          options: { responsive: true, maintainAspectRatio: false }
+        });
+      }
+    }
+
+    // =========================================================================
+    // 19. VIEW 12: STAFF MANAGEMENT, BRANDING UPLOADER & AUDIT LOGS
     // =========================================================================
     function renderStaffAuditView() {
       const { crestUrl, wordmarkUrl } = getCustomBranding();
@@ -3712,15 +4055,15 @@
             </div>
           </div>
 
-          <!-- Staff Accounts Management -->
+          <!-- Staff & Admin Accounts Table -->
           <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
             <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 class="font-bold text-slate-900 text-base">Staff & Admin User Accounts (${appState.users.length})</h3>
-                <p class="text-xs text-slate-500">Add staff accounts, edit usernames/roles, or change login passwords</p>
+                <h3 class="font-bold text-slate-900 text-base">Staff & Admin Accounts (${appState.users.length})</h3>
+                <p class="text-xs text-slate-500">Add new staff logins, edit usernames/roles, or reset passwords</p>
               </div>
               <div class="flex gap-2">
-                <button onclick="downloadFullBackupJSON()" class="px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-bold cursor-pointer">Download Backup (.json)</button>
+                <button onclick="downloadFullBackupJSON()" class="px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-bold cursor-pointer">Backup JSON</button>
                 <button onclick="openAddStaffModal()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">+ Add Staff Account</button>
               </div>
             </div>
@@ -3736,14 +4079,20 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                   ${appState.users.map(u => `
-                    <tr>
-                      <td class="px-5 py-3.5"><div class="font-bold text-slate-900">${escapeHtml(u.fullName)}</div><div class="text-slate-400">${escapeHtml(u.position || '')}</div></td>
-                      <td class="px-5 py-3.5 font-mono font-bold text-indigo-600">@${escapeHtml(u.username)}</td>
-                      <td class="px-5 py-3.5"><span class="px-2.5 py-0.5 rounded-full font-bold ${u.role === 'admin' ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-700'}">${u.role === 'admin' ? 'Main Admin' : 'Staff'}</span></td>
-                      <td class="px-5 py-3.5 text-right space-x-1.5">
-                        <button onclick="openEditUserModal('${u.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold cursor-pointer">Edit User</button>
-                        <button onclick="openChangePasswordModal('${u.id}')" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold cursor-pointer">Password</button>
-                        ${u.id !== appState.currentUser.id ? `<button onclick="deleteStaffUser('${u.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold cursor-pointer">Delete</button>` : ''}
+                    <tr class="hover:bg-slate-50">
+                      <td class="px-5 py-3.5"><div class="font-bold text-slate-900">${escapeHtml(u.fullName)}</div><div class="text-slate-500">${escapeHtml(u.position || '')}</div></td>
+                      <td class="px-5 py-3.5 font-mono font-bold text-indigo-700">@${escapeHtml(u.username)}</td>
+                      <td class="px-5 py-3.5">
+                        <span class="px-2.5 py-0.5 rounded-full font-bold ${u.role === 'admin' ? 'bg-indigo-100 text-indigo-800' : 'bg-emerald-100 text-emerald-800'}">
+                          ${u.role === 'admin' ? 'Main Admin' : 'Staff'}
+                        </span>
+                      </td>
+                      <td class="px-5 py-3.5 text-right space-x-1 whitespace-nowrap">
+                        <button onclick="openEditUserModal('${u.id}')" class="px-2.5 py-1 rounded bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-800 font-bold cursor-pointer">Edit User</button>
+                        <button onclick="openChangePasswordModal('${u.id}')" class="px-2.5 py-1 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold cursor-pointer">Password</button>
+                        ${u.id !== 'u_admin' && u.id !== (appState.currentUser && appState.currentUser.id) ? `
+                          <button onclick="deleteUserAccount('${u.id}')" class="px-2.5 py-1 rounded bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold cursor-pointer">Delete</button>
+                        ` : ''}
                       </td>
                     </tr>
                   `).join('')}
@@ -3754,15 +4103,15 @@
 
           <!-- Audit Log -->
           <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-            <div class="p-5 border-b border-slate-100 font-bold text-slate-900 text-sm">System Activity & Audit Trail (${(appState.auditLogs || []).length})</div>
+            <div class="p-5 border-b border-slate-100 font-bold text-slate-900 text-sm">System Activity & Audit Log (${(appState.auditLogs || []).length})</div>
             <div class="divide-y divide-slate-100 max-h-80 overflow-y-auto text-xs">
-              ${(appState.auditLogs || []).slice(0, 60).map(l => `
-                <div class="px-5 py-2.5 flex items-center justify-between gap-4">
+              ${(appState.auditLogs || []).slice(0, 60).map(log => `
+                <div class="px-5 py-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span class="font-bold text-slate-900">[${escapeHtml(l.action)}]</span>
-                    <span class="text-slate-600 ml-1">${escapeHtml(l.details)}</span>
+                    <span class="font-bold text-indigo-700">${escapeHtml(log.action)}:</span>
+                    <span class="text-slate-700">${escapeHtml(log.details)}</span>
                   </div>
-                  <div class="text-slate-400 shrink-0 font-mono text-[11px]">@${escapeHtml(l.username)} • ${escapeHtml(l.timestamp)}</div>
+                  <div class="text-slate-400 font-mono text-[11px]">@${escapeHtml(log.username)} • ${escapeHtml(log.timestamp)}</div>
                 </div>
               `).join('')}
             </div>
@@ -3779,17 +4128,17 @@
             <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
           </div>
           <form onsubmit="handleAdminAddStaff(event)" class="mt-4 space-y-4">
-            <div><label class="block text-xs font-semibold mb-1">Full Name *</label><input id="adm-stf-name" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
-            <div><label class="block text-xs font-semibold mb-1">Position / Title *</label><input id="adm-stf-pos" type="text" required placeholder="e.g., Front Desk Officer" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            <div><label class="block text-xs font-semibold mb-1">Full Name *</label><input id="add-usr-name" type="text" required placeholder="e.g., Ma Thiri San" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            <div><label class="block text-xs font-semibold mb-1">Position / Title *</label><input id="add-usr-pos" type="text" required placeholder="e.g., Admissions Officer" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
             <div class="grid grid-cols-2 gap-3">
-              <div><label class="block text-xs font-semibold mb-1">Username *</label><input id="adm-stf-user" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono" /></div>
-              <div><label class="block text-xs font-semibold mb-1">Password *</label><input id="adm-stf-pass" type="text" required minlength="4" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Username *</label><input id="add-usr-user" type="text" required placeholder="e.g., thirisan" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono" /></div>
+              <div><label class="block text-xs font-semibold mb-1">Password *</label><input id="add-usr-pass" type="text" required minlength="4" value="staff123" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono" /></div>
             </div>
             <div>
-              <label class="block text-xs font-semibold mb-1">System Role</label>
-              <select id="adm-stf-role" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
-                <option value="staff">Staff (Admissions, Invoices, Inventory & Expenses)</option>
-                <option value="admin">Main Admin (Full Access + P&L, Analytics & Audit Logs)</option>
+              <label class="block text-xs font-semibold mb-1">Role</label>
+              <select id="add-usr-role" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                <option value="staff">Staff</option>
+                <option value="admin">Main Admin</option>
               </select>
             </div>
             <div class="flex justify-end gap-2 pt-2">
@@ -3803,35 +4152,35 @@
 
     function handleAdminAddStaff(e) {
       e.preventDefault();
-      const username = document.getElementById('adm-stf-user').value.trim();
+      const username = document.getElementById('add-usr-user').value.trim();
       if (appState.users.some(u => u.username.toLowerCase() === username.toLowerCase())) {
-        showToast('Username already exists!', 'error');
+        showToast('Username already taken.', 'error');
         return;
       }
-      const u = {
+      const newU = {
         id: 'u_' + Date.now(),
-        fullName: document.getElementById('adm-stf-name').value.trim(),
-        position: document.getElementById('adm-stf-pos').value.trim(),
+        fullName: document.getElementById('add-usr-name').value.trim(),
+        position: document.getElementById('add-usr-pos').value.trim(),
         username,
-        password: document.getElementById('adm-stf-pass').value,
-        role: document.getElementById('adm-stf-role').value,
+        password: document.getElementById('add-usr-pass').value,
+        role: document.getElementById('add-usr-role').value,
         createdAt: getNowTimestamp().slice(0, 16)
       };
-      appState.users.push(u);
+      appState.users.push(newU);
       saveState();
-      logActivity('Staff Added', `Admin created account for ${u.fullName} (@${u.username})`);
+      logActivity('Staff Account Created', `Admin created account @${newU.username} (${newU.fullName})`);
       closeModal();
-      showToast(`Created @${u.username}`);
+      showToast(`Created account @${newU.username}!`);
       renderApp();
     }
 
     function openEditUserModal(userId) {
-      const u = appState.users.find(usr => usr.id === userId);
+      const u = appState.users.find(x => x.id === userId);
       if (!u) return;
       openModal(`
         <div class="p-6">
           <div class="flex items-center justify-between pb-4 border-b border-slate-100">
-            <h3 class="text-lg font-bold text-slate-900">Edit User Account (@${escapeHtml(u.username)})</h3>
+            <h3 class="text-lg font-bold text-slate-900">Edit User Profile (@${escapeHtml(u.username)})</h3>
             <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
           </div>
           <form onsubmit="handleEditUser(event, '${u.id}')" class="mt-4 space-y-4">
@@ -3847,7 +4196,7 @@
             </div>
             <div class="flex justify-end gap-2 pt-2">
               <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
-              <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold cursor-pointer">Save Changes</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold cursor-pointer">Save User</button>
             </div>
           </form>
         </div>
@@ -3856,11 +4205,11 @@
 
     function handleEditUser(e, userId) {
       e.preventDefault();
-      const u = appState.users.find(usr => usr.id === userId);
+      const u = appState.users.find(x => x.id === userId);
       if (!u) return;
       const newUsername = document.getElementById('ed-usr-user').value.trim();
-      if (appState.users.some(other => other.id !== userId && other.username.toLowerCase() === newUsername.toLowerCase())) {
-        showToast('That username is already taken.', 'error');
+      if (appState.users.some(x => x.id !== userId && x.username.toLowerCase() === newUsername.toLowerCase())) {
+        showToast('Username already in use.', 'error');
         return;
       }
       u.fullName = document.getElementById('ed-usr-name').value.trim();
@@ -3868,23 +4217,23 @@
       u.username = newUsername;
       u.role = document.getElementById('ed-usr-role').value;
       saveState();
-      logActivity('User Updated', `Updated account details for ${u.fullName} (@${u.username})`);
+      logActivity('User Profile Updated', `Updated user @${u.username} (${u.fullName})`);
       closeModal();
-      showToast('User details updated!');
+      showToast('User updated!');
       initAppShell();
     }
 
     function openChangePasswordModal(userId) {
-      const u = appState.users.find(usr => usr.id === userId);
+      const u = appState.users.find(x => x.id === userId);
       if (!u) return;
       openModal(`
         <div class="p-6">
           <div class="flex items-center justify-between pb-4 border-b border-slate-100">
-            <h3 class="text-lg font-bold text-slate-900">Change Password (@${escapeHtml(u.username)})</h3>
+            <h3 class="text-lg font-bold text-slate-900">Reset Password (@${escapeHtml(u.username)})</h3>
             <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
           </div>
           <form onsubmit="handleChangePassword(event, '${u.id}')" class="mt-4 space-y-4">
-            <div><label class="block text-xs font-semibold mb-1">New Password *</label><input id="new-user-pass" type="text" required minlength="4" placeholder="Enter new password" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            <div><label class="block text-xs font-semibold mb-1">New Password *</label><input id="new-user-pass" type="text" required minlength="4" placeholder="Enter new password" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono" /></div>
             <div class="flex justify-end gap-2 pt-2">
               <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer">Cancel</button>
               <button type="submit" class="px-5 py-2 rounded-xl bg-amber-600 text-white text-sm font-semibold cursor-pointer">Update Password</button>
@@ -3894,14 +4243,15 @@
       `);
     }
 
-    function deleteStaffUser(userId) {
+    function deleteUserAccount(userId) {
       const idx = appState.users.findIndex(u => u.id === userId);
-      if (idx === -1) return;
-      const removed = appState.users.splice(idx, 1)[0];
-      saveState();
-      logActivity('Staff Deleted', `Removed user account @${removed.username}`);
-      showToast(`Removed @${removed.username}`);
-      renderApp();
+      if (idx !== -1) {
+        const rem = appState.users.splice(idx, 1)[0];
+        saveState();
+        logActivity('Staff Account Deleted', `Deleted account @${rem.username}`);
+        showToast(`Deleted @${rem.username}`);
+        renderApp();
+      }
     }
 
     function downloadFullBackupJSON() {
