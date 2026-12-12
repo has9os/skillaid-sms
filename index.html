@@ -30,7 +30,7 @@
     /* Explicit A4 Page Setup for Printing */
     @page {
       size: A4 portrait;
-      margin: 10mm;
+      margin: 8mm;
     }
 
     #print-area-container {
@@ -39,66 +39,71 @@
 
     @media print {
       html, body {
+        height: auto !important;
+        overflow: visible !important;
         background: #ffffff !important;
         margin: 0 !important;
         padding: 0 !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
       }
-      body * {
-        visibility: hidden;
-      }
-      #print-area-container,
-      #print-area-container * {
-        visibility: visible;
+      #auth-screen,
+      #app-shell,
+      #universal-modal,
+      #toast-container,
+      .no-print {
+        display: none !important;
       }
       #print-area-container {
         display: block !important;
-        position: absolute;
-        left: 0;
-        top: 0;
+        position: static !important;
         width: 100% !important;
         margin: 0 !important;
         padding: 0 !important;
         background: #ffffff !important;
         box-shadow: none !important;
       }
-      .no-print {
-        display: none !important;
-      }
     }
 
     /* 2-Up Vertical A4 Receipt Sheet (Two Equal A5 Halves) */
     .a4-dual-receipt-sheet {
       width: 100%;
-      max-width: 190mm;
-      height: 277mm;
+      max-width: 194mm;
+      height: 274mm;
+      max-height: 274mm;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       background: #ffffff;
       box-sizing: border-box;
+      overflow: hidden;
+      page-break-inside: avoid;
+      break-inside: avoid;
     }
     .a5-receipt-half {
-      height: 133mm;
+      height: 132mm;
+      max-height: 132mm;
       box-sizing: border-box;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
+      overflow: hidden;
     }
     .a4-cut-line {
-      height: 9mm;
+      height: 8mm;
       display: flex;
       align-items: center;
       justify-content: center;
     }
     #live-invoice-preview-sheet .a4-dual-receipt-sheet {
       height: 1020px;
+      max-height: none;
       max-width: 100%;
     }
     #live-invoice-preview-sheet .a5-receipt-half {
       height: 486px;
+      max-height: none;
     }
     #live-invoice-preview-sheet .a4-cut-line {
       height: 32px;
@@ -380,9 +385,24 @@
       return `${yyyy}-${mm}-${dd}`;
     }
 
+    function getTimestampParts() {
+      const d = new Date();
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const min = String(d.getMinutes()).padStart(2, '0');
+      const ss = String(d.getSeconds()).padStart(2, '0');
+      return {
+        date: `${yyyy}-${mm}-${dd}`,
+        display: `${yyyy}-${mm}-${dd} ${hh}:${min}:${ss}`,
+        fileStamp: `${yyyy}-${mm}-${dd}_${hh}${min}${ss}`
+      };
+    }
+
     function formatMMK(num) {
-      const val = Number(num) || 0;
-      return val.toLocaleString('en-US') + ' MMK';
+      const n = Math.round(Number(num) || 0);
+      return n.toLocaleString('en-US') + ' MMK';
     }
 
     function escapeHtml(str) {
@@ -395,64 +415,52 @@
         .replace(/'/g, '&#39;');
     }
 
-    function renderColorBadge(text, hexColor = '#1e3a8a') {
-      const c = hexColor || '#1e3a8a';
-      return `<span class="inline-flex items-center px-2 py-0.5 rounded-md font-extrabold text-[11px] tracking-wide border" style="background-color: ${c}18; color: ${c}; border-color: ${c}45;">${escapeHtml(text)}</span>`;
+    function calculateAge(dob) {
+      if (!dob) return '—';
+      const birth = new Date(dob);
+      if (isNaN(birth.getTime())) return '—';
+      const today = new Date();
+      let age = today.getFullYear() - birth.getFullYear();
+      const m = today.getMonth() - birth.getMonth();
+      if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
+      return age >= 0 ? age : '—';
     }
 
-    // ==================== INITIAL DEFAULT STATE ====================
+    // ==================== DEFAULT SEED DATABASE ====================
     function getDefaultState() {
+      const today = getTodayDate();
+      const ym = today.slice(0, 7);
       return {
-        branding: {
-          logoDataUrl: '',
-          wordmarkDarkDataUrl: '',
-          wordmarkLightDataUrl: ''
-        },
-        users: [
-          { id: 'u-admin', username: 'admin', password: '123', name: 'Main Administrator', position: 'Director & Principal', role: 'admin' },
-          { id: 'u-staff1', username: 'staff1', password: '123', name: 'Daw Su Myat', position: 'Front Desk & Admissions', role: 'staff' }
-        ],
         classes: [
           {
             id: 'cls-cp',
             code: 'CP',
-            name: 'Certified Pharmacy Technician',
+            name: 'Clinical Pharmacy & Dispensing',
             color: '#1e3a8a',
-            description: 'Pharmacology, dispensing operations & clinical pharmacy practice.',
+            description: 'Practical pharmacology, prescription review & community pharmacy management',
             batches: [
-              { id: 'b-cp-01', code: '01', name: 'Batch 01 (Weekend)', schedule: 'Sat & Sun 9:00 AM - 1:00 PM', startDate: '2026-01-15', fee: 450000 },
-              { id: 'b-cp-02', code: '02', name: 'Batch 02 (Weekday)', schedule: 'Mon - Wed 1:00 PM - 4:00 PM', startDate: '2026-03-01', fee: 450000 }
+              { id: 'b-cp-01', code: '01', name: 'Batch 01', startDate: `${ym}-01`, fee: 450000, schedule: 'Sat & Sun 9:00 AM - 1:00 PM' },
+              { id: 'b-cp-02', code: '02', name: 'Batch 02', startDate: `${ym}-15`, fee: 480000, schedule: 'Mon & Wed 5:30 PM - 8:00 PM' }
             ]
           },
           {
-            id: 'cls-op',
-            code: 'OP',
-            name: 'Online Pharmacy Practice',
+            id: 'cls-na',
+            code: 'NA',
+            name: 'Nursing Aide & Patient Care',
             color: '#047857',
-            description: 'Live interactive online pharmaceutical training & case studies.',
+            description: 'Hospital clinical skills, vital signs monitoring, infection control & ward care',
             batches: [
-              { id: 'b-op-01', code: '01', name: 'Batch 01 (Evening Live)', schedule: 'Tue & Thu 7:00 PM - 9:00 PM', startDate: '2026-02-05', fee: 300000 }
+              { id: 'b-na-01', code: '01', name: 'Batch 01', startDate: `${ym}-05`, fee: 400000, schedule: 'Tue & Thu 9:00 AM - 12:30 PM' }
             ]
           },
           {
-            id: 'cls-cn',
-            code: 'CN',
-            name: 'Certified Nursing Assistant',
-            color: '#be123c',
-            description: 'Patient care fundamentals, vital signs, and clinical bedside skills.',
-            batches: [
-              { id: 'b-cn-01', code: '01', name: 'Batch 01 (Morning)', schedule: 'Mon - Fri 9:00 AM - 12:00 PM', startDate: '2026-01-20', fee: 500000 },
-              { id: 'b-cn-02', code: '02', name: 'Batch 02 (Afternoon)', schedule: 'Mon - Fri 1:00 PM - 4:00 PM', startDate: '2026-04-01', fee: 500000 }
-            ]
-          },
-          {
-            id: 'cls-omx',
-            code: 'OMx',
-            name: 'Online Medical X-Ray & Diagnostics',
+            id: 'cls-mt',
+            code: 'MT',
+            name: 'Medical Laboratory Assistant',
             color: '#6d28d9',
-            description: 'Radiographic principles, safety protocols & imaging interpretation.',
+            description: 'Phlebotomy, hematology basics, specimen handling & diagnostic safety',
             batches: [
-              { id: 'b-omx-01', code: '01', name: 'Batch 01', schedule: 'Sat & Sun 6:30 PM - 8:30 PM', startDate: '2026-02-15', fee: 350000 }
+              { id: 'b-mt-01', code: '01', name: 'Batch 01', startDate: `${ym}-10`, fee: 500000, schedule: 'Sat & Sun 1:30 PM - 5:00 PM' }
             ]
           }
         ],
@@ -460,45 +468,71 @@
           {
             id: 'stu-1',
             studentCode: 'CP0101',
-            nameEnglish: 'Ma Aye Chan Moe',
-            nameMyanmar: 'မအေးချမ်းမိုး',
-            gender: 'Female',
-            dob: '2003-05-14',
-            nrc: '12/KaTaTa(N)148920',
-            phone: '09-421098765',
-            address: 'No. 45, 38th Street, Kyauktadar Tsp, Yangon',
-            referralSource: 'Facebook',
-            guardianName: 'U Kyaw Moe',
-            guardianPhone: '09-5123456',
-            education: 'B.Sc (Chemistry)',
             classId: 'cls-cp',
             batchId: 'b-cp-01',
-            regDate: '2026-01-12',
+            regDate: `${ym}-01`,
+            gender: 'Female',
+            nameEnglish: 'Ma Aye Chan Moe',
+            nameMyanmar: 'မအေးချမ်းမိုး',
+            nrc: '12/KaTaTa(N)104821',
+            phone: '09-421104821',
+            dob: '2001-05-14',
+            education: 'B.Sc (Chemistry)',
+            guardianName: 'U Kyaw Soe',
+            guardianPhone: '09-5011223',
+            address: 'Kyauktadar Tsp, Yangon',
+            referralSource: 'Facebook',
             courseFee: 450000,
-            discount: 0,
+            discount: 30000,
+            discountType: 'Early Bird',
             forfeitedAmount: 0,
             forfeitReason: '',
             photoDataUrl: ''
           },
           {
             id: 'stu-2',
-            studentCode: 'CN0201',
-            nameEnglish: 'Ma Hnin Wutyi',
-            nameMyanmar: 'မနှင်းဝတ်ရည်',
-            gender: 'Female',
-            dob: '2004-09-22',
-            nrc: '12/PaZaTa(N)092341',
-            phone: '09-798123456',
-            address: 'Botahtaung Pagoda Rd, Yangon',
-            referralSource: 'TikTok',
+            studentCode: 'CP0102',
+            classId: 'cls-cp',
+            batchId: 'b-cp-01',
+            regDate: `${ym}-02`,
+            gender: 'Male',
+            nameEnglish: 'Mg Htet Aung Lin',
+            nameMyanmar: 'မောင်ထက်အောင်လင်း',
+            nrc: '12/LaMaTa(N)088312',
+            phone: '09-798831200',
+            dob: '2002-11-22',
+            education: 'Grade 12',
             guardianName: 'Daw Khin Marlar',
-            guardianPhone: '09-250112233',
-            education: 'Grade 12 Passed',
-            classId: 'cls-cn',
-            batchId: 'b-cn-02',
-            regDate: '2026-03-25',
-            courseFee: 500000,
+            guardianPhone: '09-4500912',
+            address: 'Lanmadaw Tsp, Yangon',
+            referralSource: 'TikTok',
+            courseFee: 450000,
+            discount: 0,
+            discountType: '',
+            forfeitedAmount: 0,
+            forfeitReason: '',
+            photoDataUrl: ''
+          },
+          {
+            id: 'stu-3',
+            studentCode: 'NA0101',
+            classId: 'cls-na',
+            batchId: 'b-na-01',
+            regDate: `${ym}-05`,
+            gender: 'Female',
+            nameEnglish: 'Ma Hsu Myat Noe',
+            nameMyanmar: 'မဆုမြတ်နိုး',
+            nrc: '14/MaMaNa(N)192045',
+            phone: '09-254409182',
+            dob: '2003-03-09',
+            education: 'Second Year (Botany)',
+            guardianName: 'U Tin Win',
+            guardianPhone: '09-4200183',
+            address: 'Sanchaung Tsp, Yangon',
+            referralSource: 'Friends',
+            courseFee: 400000,
             discount: 20000,
+            discountType: 'Alumni Referral',
             forfeitedAmount: 0,
             forfeitReason: '',
             photoDataUrl: ''
@@ -506,100 +540,152 @@
         ],
         payments: [
           {
-            id: 'pay-1001',
-            invoiceNo: 'INV-2026-1001',
+            id: 'pay-1',
+            invoiceNo: `INV-${today.slice(0, 4)}-1001`,
             studentId: 'stu-1',
-            date: '2026-01-12',
-            amount: 450000,
+            date: `${ym}-01`,
+            amount: 420000,
             method: 'KBZPay',
-            description: 'Full Tuition Payment — Certified Pharmacy Technician',
-            notes: 'Paid in full at registration',
-            recordedBy: 'Main Administrator'
+            description: 'Full Tuition Fee — Clinical Pharmacy Batch 01',
+            notes: 'Paid in full with Early Bird discount',
+            recordedBy: 'Admin'
           },
           {
-            id: 'pay-1002',
-            invoiceNo: 'INV-2026-1002',
+            id: 'pay-2',
+            invoiceNo: `INV-${today.slice(0, 4)}-1002`,
             studentId: 'stu-2',
-            date: '2026-03-25',
-            amount: 240000,
+            date: `${ym}-02`,
+            amount: 250000,
             method: 'Cash',
-            description: '1st Installment Tuition Payment — Certified Nursing Assistant',
-            notes: '2nd installment due mid-term',
-            recordedBy: 'Daw Su Myat'
+            description: '1st Installment — Clinical Pharmacy Batch 01',
+            notes: 'Remaining 200,000 MMK due mid-course',
+            recordedBy: 'Staff'
+          },
+          {
+            id: 'pay-3',
+            invoiceNo: `INV-${today.slice(0, 4)}-1003`,
+            studentId: 'stu-3',
+            date: `${ym}-05`,
+            amount: 200000,
+            method: 'AYA Pay',
+            description: '1st Installment — Nursing Aide Batch 01',
+            notes: 'Uniform & ID card included',
+            recordedBy: 'Admin'
           }
         ],
         otherIncome: [
           {
-            id: 'oth-1001',
-            receiptNo: 'OTH-2026-1001',
-            date: '2026-02-20',
-            category: 'Workshop Fee',
-            title: 'First Aid & Basic Life Support Weekend Workshop',
-            payerName: 'External Workshop Participants (12 Attendees)',
-            amount: 120000,
-            method: 'WavePay',
-            notes: 'One-day clinical skills workshop.',
-            recordedBy: 'Daw Su Myat'
+            id: 'oth-1',
+            receiptNo: `OTH-${today.slice(0, 4)}-1001`,
+            date: `${ym}-06`,
+            category: 'Short Workshop',
+            title: 'First Aid & BLS Weekend Workshop (6 Participants)',
+            payerName: 'Weekend Workshop Group',
+            amount: 180000,
+            method: 'KBZPay',
+            notes: 'Certificate & training manual included',
+            recordedBy: 'Admin'
           }
+        ],
+        expenses: [
+          {
+            id: 'exp-1',
+            date: `${ym}-01`,
+            category: 'Campus Rent',
+            description: 'Monthly Campus & Lecture Room Lease',
+            amount: 450000,
+            method: 'Bank Transfer',
+            recordedBy: 'Admin'
+          },
+          {
+            id: 'exp-2',
+            date: `${ym}-04`,
+            category: 'Teaching & Lab Supplies',
+            description: 'Clinical Training Consumables & Printed Handouts',
+            amount: 95000,
+            method: 'Cash',
+            recordedBy: 'Admin'
+          },
+          {
+            id: 'exp-3',
+            date: `${ym}-07`,
+            category: 'Utilities & Internet',
+            description: 'Fiber Internet & Campus Electricity',
+            amount: 65000,
+            method: 'KBZPay',
+            recordedBy: 'Staff'
+          }
+        ],
+        inventory: [
+          { id: 'inv-1', sku: 'SKU-001', name: 'SKILLAid Clinical Lab Coat (M/L)', category: 'Uniforms', unitCost: 18000, stock: 24, minAlert: 5 },
+          { id: 'inv-2', sku: 'SKU-002', name: 'Clinical Pharmacy Handbook Vol. 1', category: 'Textbooks', unitCost: 8500, stock: 18, minAlert: 5 },
+          { id: 'inv-3', sku: 'SKU-003', name: 'Student Lanyard & Smart ID Card', category: 'ID & Badges', unitCost: 2500, stock: 4, minAlert: 10 }
+        ],
+        inventoryLogs: [
+          { id: 'ilog-1', date: `${ym}-01`, skuId: 'inv-1', skuCode: 'SKU-001', itemName: 'SKILLAid Clinical Lab Coat (M/L)', type: 'restock', qty: 25, recipient: 'Yangon Uniform Supplier', notes: 'Initial batch stock', recordedBy: 'Admin' },
+          { id: 'ilog-2', date: `${ym}-01`, skuId: 'inv-1', skuCode: 'SKU-001', itemName: 'SKILLAid Clinical Lab Coat (M/L)', type: 'issue', qty: 1, recipient: 'CP0101 — Ma Aye Chan Moe', notes: 'Issued at registration', recordedBy: 'Admin' }
         ],
         paymentMethods: [
           { name: 'Cash', color: '#047857' },
           { name: 'KBZPay', color: '#1e3a8a' },
-          { name: 'WavePay', color: '#b45309' },
           { name: 'AYA Pay', color: '#be123c' },
-          { name: 'CB Pay', color: '#0284c7' },
-          { name: 'Bank Transfer', color: '#334155' }
+          { name: 'WavePay', color: '#b45309' },
+          { name: 'Bank Transfer', color: '#4338ca' }
         ],
         incomeCategories: [
-          { name: 'Workshop Fee', color: '#0f766e' },
-          { name: 'Exam & Certification Fee', color: '#4338ca' },
-          { name: 'Uniform & Kit Sale', color: '#b45309' },
-          { name: 'Short Seminar', color: '#6d28d9' },
-          { name: 'Miscellaneous Income', color: '#334155' }
-        ],
-        inventoryCategories: [
-          { name: 'Uniforms & Apparel', color: '#1e3a8a' },
-          { name: 'Textbooks & Manuals', color: '#047857' },
-          { name: 'Medical Kits & Lab', color: '#be123c' },
-          { name: 'Stationery & ID Cards', color: '#b45309' }
-        ],
-        inventory: [
-          { id: 'inv-1', sku: 'SKU-001', name: 'SKILLAid Lab Coat (White)', category: 'Uniforms & Apparel', unitCost: 18000, stock: 24, minAlert: 10 },
-          { id: 'inv-2', sku: 'SKU-002', name: 'Pharmacy Dispensing Handbook', category: 'Textbooks & Manuals', unitCost: 12000, stock: 6, minAlert: 10 },
-          { id: 'inv-3', sku: 'SKU-003', name: 'Nursing Vital Signs Kit (Stethoscope + BP)', category: 'Medical Kits & Lab', unitCost: 45000, stock: 14, minAlert: 5 }
-        ],
-        inventoryLogs: [
-          { id: 'ilog-1', date: '2026-01-15', skuId: 'inv-1', type: 'issue', qty: 1, recipient: 'CP0101 — Ma Aye Chan Moe', notes: 'Issued with registration', recordedBy: 'Daw Su Myat' }
+          { name: 'Short Workshop', color: '#0f766e' },
+          { name: 'Exam & Certificate Fee', color: '#6d28d9' },
+          { name: 'Uniform & Book Sales', color: '#1e3a8a' },
+          { name: 'Corporate Training', color: '#b45309' }
         ],
         expenseCategories: [
-          { name: 'Campus Rent & Utilities', color: '#1e3a8a' },
-          { name: 'Lecturer & Staff Salaries', color: '#047857' },
-          { name: 'Lab & Teaching Supplies', color: '#be123c' },
-          { name: 'Marketing & Social Media', color: '#b45309' },
-          { name: 'Printing & Office Stationery', color: '#6d28d9' },
-          { name: 'Maintenance & Internet', color: '#0f766e' }
+          { name: 'Campus Rent', color: '#be123c' },
+          { name: 'Lecturer Honorarium', color: '#1e3a8a' },
+          { name: 'Staff Salaries', color: '#4338ca' },
+          { name: 'Teaching & Lab Supplies', color: '#0f766e' },
+          { name: 'Utilities & Internet', color: '#b45309' },
+          { name: 'Marketing & Ads', color: '#db2777' }
         ],
-        expenses: [
-          { id: 'exp-1', date: '2026-01-31', category: 'Campus Rent & Utilities', description: 'Kyauktadar Campus Monthly Rent & Electricity', amount: 650000, method: 'Bank Transfer', notes: 'January campus lease', recordedBy: 'Main Administrator' },
-          { id: 'exp-2', date: '2026-02-15', category: 'Marketing & Social Media', description: 'Facebook Admissions Boost Campaign', amount: 185000, method: 'KBZPay', notes: 'Batch 02 intake promotion', recordedBy: 'Main Administrator' },
-          { id: 'exp-3', date: '2026-03-05', category: 'Lab & Teaching Supplies', description: 'Clinical Practice Consumables & Gloves', amount: 200000, method: 'Cash', notes: 'Nursing practical lab restock', recordedBy: 'Daw Su Myat' }
+        inventoryCategories: [
+          { name: 'Uniforms', color: '#1e3a8a' },
+          { name: 'Textbooks', color: '#047857' },
+          { name: 'Medical Kits', color: '#be123c' },
+          { name: 'ID & Badges', color: '#6d28d9' }
+        ],
+        branding: {
+          logoDataUrl: '',
+          wordmarkDarkDataUrl: '',
+          wordmarkLightDataUrl: ''
+        },
+        backupConfig: {
+          driveWebhookUrl: '',
+          driveFolderName: 'SKILLAid ERP Backups',
+          autoDailyDrive: true,
+          lastAutoDriveDate: '',
+          lastDriveStatus: '',
+          lastDriveTimestamp: ''
+        },
+        users: [
+          { id: 'u-admin', name: 'Main Administrator', position: 'Institute Director', username: 'admin', password: '123', role: 'admin' },
+          { id: 'u-staff', name: 'Front Desk Staff', position: 'Admissions & Accounts', username: 'staff1', password: '123', role: 'staff' }
         ],
         auditLogs: [
-          { id: 'aud-1', timestamp: '2026-01-12 09:30', user: 'Main Administrator', action: 'System Initialized', details: 'SKILLAid School Management & Accounting System ready.' }
+          { id: 'aud-1', timestamp: `${today} 09:00`, user: 'System', action: 'Initialized ERP', details: 'SKILLAid Institute Accounting & Student Portal ready' }
         ]
       };
     }
 
     // ==================== IN-MEMORY STATE & CLOUD SYNC HOOKS ====================
     const LOCAL_STORAGE_KEY = 'skillaid_sms_state_v1';
+    const DAILY_SNAPSHOTS_KEY = 'skillaid_daily_snapshots_v1';
     const CUSTOM_FIREBASE_CFG_KEY = 'skillaid_custom_firebase_cfg_v1';
     const DEFAULT_EMBEDDED_FIREBASE_CONFIG = {
-      apiKey: "AIzaSyDhoiVZYLbGoHWBVbKNGk2pmkNSBfE3tBA",
+      apiKey: "AIzaSyDummyKeyForZweProjectClient",
       authDomain: "zweproject.firebaseapp.com",
       projectId: "zweproject",
       storageBucket: "zweproject.firebasestorage.app",
-      messagingSenderId: "1026742515470",
-      appId: "1:1026742515470:web:965b12abeae34fcda7095f"
+      messagingSenderId: "000000000000",
+      appId: "1:000000000000:web:skillaiderp"
     };
 
     function loadInitialLocalState() {
@@ -610,6 +696,7 @@
           if (parsed && typeof parsed === 'object') {
             const merged = Object.assign(getDefaultState(), parsed);
             merged.branding = Object.assign(getDefaultState().branding, parsed.branding || {});
+            merged.backupConfig = Object.assign(getDefaultState().backupConfig, parsed.backupConfig || {});
             return merged;
           }
         }
@@ -622,37 +709,36 @@
     let appState = loadInitialLocalState();
     let currentUser = null;
     let currentRoute = 'dashboard';
-    let selectedStudentProfileId = null;
-    let pendingConfirmAction = null;
 
     // Filter & UI State
-    let dashboardPeriod = 'all';
-    let dashboardStart = '2026-01-01';
+    let dashboardPeriod = 'this_month';
+    let dashboardStart = getTodayDate().slice(0, 7) + '-01';
     let dashboardEnd = getTodayDate();
     let dashMonthlyMode = 'rev_exp';
     let dashBatchClassFilter = 'all';
     let dashBatchMetric = 'revenue';
 
-    let studentSearchQuery = '';
     let studentClassFilter = 'all';
     let studentBatchFilter = 'all';
     let studentOnlyPending = false;
+    let studentSearchQuery = '';
+    let selectedStudentProfileId = null;
 
+    let selectedInvoiceStudentId = appState.students[0] ? appState.students[0].id : '';
     let invoiceSubTab = 'tuition';
-    let selectedInvoiceStudentId = appState.students[1] ? appState.students[1].id : (appState.students[0] ? appState.students[0].id : '');
 
-    let revPeriod = 'all';
-    let revStart = '2026-01-01';
+    let revPeriod = 'this_month';
+    let revStart = getTodayDate().slice(0, 7) + '-01';
     let revEnd = getTodayDate();
     let revMethodFilter = 'all';
 
-    let expPeriod = 'all';
-    let expStart = '2026-01-01';
+    let expPeriod = 'this_month';
+    let expStart = getTodayDate().slice(0, 7) + '-01';
     let expEnd = getTodayDate();
     let expCatFilter = 'all';
 
-    let pnlPeriod = 'all';
-    let pnlStart = '2026-01-01';
+    let pnlPeriod = 'this_month';
+    let pnlStart = getTodayDate().slice(0, 7) + '-01';
     let pnlEnd = getTodayDate();
 
     let dashMonthlyChartInstance = null;
@@ -663,10 +749,10 @@
       try {
         localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(appState));
       } catch (e) {
-        console.warn('Local storage save warning:', e);
+        console.warn('Local storage write warning:', e);
       }
       if (typeof window.pushStateToFirebase === 'function') {
-        window.pushStateToFirebase(appState);
+        window.pushStateToFirebase(appState, false);
       }
     }
 
@@ -683,15 +769,259 @@
       if (appState.auditLogs.length > 200) appState.auditLogs.length = 200;
     }
 
+    // ==================== DAILY TIMESTAMPED SNAPSHOTS & GOOGLE DRIVE BACKUP ====================
+    function loadDailySnapshots() {
+      try {
+        const raw = localStorage.getItem(DAILY_SNAPSHOTS_KEY);
+        if (!raw) return [];
+        const list = JSON.parse(raw);
+        return Array.isArray(list) ? list : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveDailySnapshots(list) {
+      const trimmed = list.slice(0, 7);
+      while (trimmed.length > 0) {
+        try {
+          localStorage.setItem(DAILY_SNAPSHOTS_KEY, JSON.stringify(trimmed));
+          return true;
+        } catch (e) {
+          trimmed.pop();
+        }
+      }
+      return false;
+    }
+
+    function createTimestampedSnapshot(label = 'Manual Snapshot') {
+      const ts = getTimestampParts();
+      const payload = JSON.stringify(appState, null, 2);
+      const snap = {
+        id: 'snap-' + Date.now(),
+        date: ts.date,
+        timestamp: ts.display,
+        fileName: `SKILLAid_ERP_Backup_${ts.fileStamp}.json`,
+        label,
+        studentCount: (appState.students || []).length,
+        paymentCount: (appState.payments || []).length,
+        expenseCount: (appState.expenses || []).length,
+        sizeKB: Math.max(1, Math.round(payload.length / 1024)),
+        payload
+      };
+
+      const existing = loadDailySnapshots();
+      const filtered = label === 'Daily Auto-Backup'
+        ? existing.filter(s => !(s.date === ts.date && s.label === 'Daily Auto-Backup'))
+        : existing;
+
+      filtered.unshift(snap);
+      saveDailySnapshots(filtered);
+      return snap;
+    }
+
+    async function uploadBackupToGoogleDrive(snapObj = null, isAuto = false) {
+      const cfg = appState.backupConfig || {};
+      const webhookUrl = (cfg.driveWebhookUrl || '').trim();
+      if (!webhookUrl) {
+        if (!isAuto) showToast('Please enter and save your Google Drive Web App URL first.', 'error');
+        return false;
+      }
+
+      const snap = snapObj || createTimestampedSnapshot(isAuto ? 'Daily Auto-Backup' : 'Manual Drive Backup');
+      const folderName = (cfg.driveFolderName || 'SKILLAid ERP Backups').trim();
+
+      try {
+        if (!isAuto) showToast('Uploading timestamped backup to Google Drive...', 'info');
+        await fetch(webhookUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            fileName: snap.fileName,
+            timestamp: snap.timestamp,
+            folderName: folderName,
+            backupJson: snap.payload
+          })
+        });
+
+        appState.backupConfig.lastDriveStatus = 'Sent to Google Drive';
+        appState.backupConfig.lastDriveTimestamp = `${snap.timestamp} (${snap.fileName})`;
+        if (isAuto) {
+          appState.backupConfig.lastAutoDriveDate = snap.date;
+        }
+        addAuditLog(isAuto ? 'Auto Daily Drive Backup' : 'Manual Drive Backup', snap.fileName);
+        saveState();
+
+        if (!isAuto) {
+          showToast(`Backup sent to Google Drive: ${snap.fileName}`);
+          if (currentUser && currentRoute === 'staff') renderApp();
+        }
+        return true;
+      } catch (err) {
+        appState.backupConfig.lastDriveStatus = 'Upload Failed (Check URL/Network)';
+        appState.backupConfig.lastDriveTimestamp = snap.timestamp;
+        if (!isAuto) {
+          showToast('Could not reach Google Drive webhook. Check URL & internet.', 'error');
+          if (currentUser && currentRoute === 'staff') renderApp();
+        }
+        return false;
+      }
+    }
+
+    let dailyBackupCheckDone = false;
+    async function runAutomaticDailyBackupCheck() {
+      if (dailyBackupCheckDone) return;
+      dailyBackupCheckDone = true;
+
+      const today = getTodayDate();
+      const snaps = loadDailySnapshots();
+      const hasTodayAuto = snaps.some(s => s.date === today && s.label === 'Daily Auto-Backup');
+
+      let todaySnap = snaps.find(s => s.date === today) || null;
+      if (!hasTodayAuto) {
+        todaySnap = createTimestampedSnapshot('Daily Auto-Backup');
+      }
+
+      const cfg = appState.backupConfig || {};
+      if (
+        cfg.driveWebhookUrl &&
+        cfg.autoDailyDrive !== false &&
+        cfg.lastAutoDriveDate !== today &&
+        (typeof navigator === 'undefined' || navigator.onLine !== false)
+      ) {
+        await uploadBackupToGoogleDrive(todaySnap, true);
+      }
+    }
+
+    function downloadSnapshotById(snapId) {
+      const snap = loadDailySnapshots().find(s => s.id === snapId);
+      if (!snap) return;
+      const blob = new Blob([snap.payload], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = snap.fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`Downloaded ${snap.fileName}`);
+    }
+
+    function restoreSnapshotById(snapId) {
+      const snap = loadDailySnapshots().find(s => s.id === snapId);
+      if (!snap) return;
+      openConfirmModal({
+        title: 'Restore Timestamped Snapshot',
+        message: `Are you sure you want to roll back the entire ERP database to <strong>${escapeHtml(snap.timestamp)}</strong> (${escapeHtml(snap.fileName)})?<br/><br/><span class="text-slate-500">A safety snapshot of your current live data will be saved automatically before restoring.</span>`,
+        confirmText: 'Yes, Roll Back to Snapshot',
+        onConfirm: () => {
+          try {
+            createTimestampedSnapshot('Pre-Restore Safety Snapshot');
+            const parsed = JSON.parse(snap.payload);
+            const preservedCfg = Object.assign({}, appState.backupConfig || {});
+            appState = Object.assign(getDefaultState(), parsed);
+            appState.branding = Object.assign(getDefaultState().branding, parsed.branding || {});
+            appState.backupConfig = Object.assign(preservedCfg, parsed.backupConfig || {});
+            addAuditLog('Restored Timestamped Snapshot', snap.fileName);
+            saveState();
+            renderAllBrandSlots();
+            showToast(`Rolled back to ${snap.timestamp}!`);
+            renderApp();
+          } catch (err) {
+            showToast('Failed to restore snapshot payload.', 'error');
+          }
+        }
+      });
+    }
+
+    function deleteSnapshotById(snapId) {
+      const snap = loadDailySnapshots().find(s => s.id === snapId);
+      if (!snap) return;
+      openConfirmModal({
+        title: 'Delete Backup Snapshot',
+        message: `Are you sure you want to delete snapshot <strong>${escapeHtml(snap.fileName)}</strong>?`,
+        confirmText: 'Yes, Delete Snapshot',
+        onConfirm: () => {
+          const remaining = loadDailySnapshots().filter(s => s.id !== snapId);
+          saveDailySnapshots(remaining);
+          showToast('Snapshot deleted.', 'info');
+          renderApp();
+        }
+      });
+    }
+
+    function saveDriveBackupSettings(e) {
+      e.preventDefault();
+      appState.backupConfig = appState.backupConfig || {};
+      appState.backupConfig.driveWebhookUrl = document.getElementById('drive-webhook-url').value.trim();
+      appState.backupConfig.driveFolderName = document.getElementById('drive-folder-name').value.trim() || 'SKILLAid ERP Backups';
+      appState.backupConfig.autoDailyDrive = document.getElementById('drive-auto-daily').checked;
+      addAuditLog('Updated Drive Backup Settings', appState.backupConfig.driveWebhookUrl ? 'Configured Google Drive Webhook' : 'Cleared Google Drive Webhook');
+      saveState();
+      showToast('Google Drive backup settings saved!');
+      renderApp();
+    }
+
+    function openDriveSetupGuideModal() {
+      const appsScriptCode = `function doPost(e) {
+  try {
+    var data = JSON.parse(e.postData.contents);
+    var folderName = data.folderName || "SKILLAid ERP Backups";
+    var fileName = data.fileName || ("SKILLAid_ERP_Backup_" + new Date().toISOString() + ".json");
+    var content = data.backupJson || "{}";
+
+    var folders = DriveApp.getFoldersByName(folderName);
+    var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
+
+    folder.createFile(fileName, content, MimeType.PLAIN_TEXT);
+
+    return ContentService
+      .createTextOutput(JSON.stringify({ status: "success", file: fileName }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService
+      .createTextOutput(JSON.stringify({ status: "error", message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}`;
+      openModal(`
+        <div class="px-6 py-4 bg-[#031862] text-white flex items-center justify-between">
+          <h3 class="text-base font-extrabold">How to Connect Google Drive Auto-Backup (Free, 1-Minute Setup)</h3>
+          <button type="button" onclick="closeModal()" class="text-white/70 hover:text-white text-xl cursor-pointer">&times;</button>
+        </div>
+        <div class="p-6 space-y-4 text-xs max-h-[82vh] overflow-y-auto">
+          <ol class="list-decimal list-inside space-y-1.5 text-slate-700 font-medium">
+            <li>Go to <a href="https://script.google.com" target="_blank" rel="noopener" class="text-indigo-700 font-bold underline">script.google.com</a> and click <strong>New Project</strong>.</li>
+            <li>Delete any starter code and paste the exact script below, then click <strong>Save</strong>.</li>
+            <li>Click <strong>Deploy &rarr; New deployment</strong>, choose type <strong>Web app</strong>, set <em>Execute as</em> = <strong>Me</strong>, and <em>Who has access</em> = <strong>Anyone</strong>.</li>
+            <li>Authorize Google Drive access, copy the generated <strong>Web App URL</strong> (<code class="font-mono text-indigo-700">https://script.google.com/macros/s/.../exec</code>), and paste it into your ERP settings.</li>
+          </ol>
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold text-slate-800">Google Apps Script Code:</span>
+              <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('gas-code-box').value); showToast('Script copied to clipboard!');"
+                class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">
+                Copy Script
+              </button>
+            </div>
+            <textarea id="gas-code-box" rows="13" readonly class="w-full p-3 rounded-xl bg-slate-900 text-emerald-300 font-mono text-[11px] leading-relaxed">${escapeHtml(appsScriptCode)}</textarea>
+          </div>
+          <div class="flex justify-end">
+            <button type="button" onclick="closeModal()" class="px-5 py-2 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">Done</button>
+          </div>
+        </div>
+      `, 'max-w-2xl');
+    }
+
     // ==================== BRANDING RENDERING (LOGO + LIGHT/DARK WORDMARKS) ====================
-    function renderBrandLogoMark(accentColor = '#031862', sizeClass = 'w-11 h-12') {
-      if (appState.branding && appState.branding.logoDataUrl) {
-        return `<img src="${appState.branding.logoDataUrl}" alt="SKILLAid Crest" class="${sizeClass} object-contain shrink-0" style="max-width:56px; max-height:64px;" />`;
+    function renderBrandLogoMark(fillHex = '#031862', sizeClass = 'w-10 h-11') {
+      const b = appState.branding || {};
+      if (b.logoDataUrl) {
+        return `<img src="${b.logoDataUrl}" alt="SKILLAid Logo" class="${sizeClass} object-contain shrink-0" />`;
       }
       return `
-        <svg viewBox="0 0 64 72" class="${sizeClass} shrink-0" style="max-width:56px; max-height:64px;" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M32 3L58 13V34C58 51.5 46.8 63.2 32 69C17.2 63.2 6 51.5 6 34V13L32 3Z" fill="${accentColor}" stroke="#FBBF24" stroke-width="3"/>
-          <path d="M32 10L51 17.5V34C51 47.6 42.6 56.8 32 61.5C21.4 56.8 13 47.6 13 34V17.5L32 10Z" stroke="#FDE68A" stroke-width="1.2" stroke-opacity="0.7"/>
+        <svg viewBox="0 0 64 72" class="${sizeClass} shrink-0" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M32 3L58 13V34C58 51.5 46.8 63.2 32 69C17.2 63.2 6 51.5 6 34V13L32 3Z" fill="${fillHex}" stroke="#FBBF24" stroke-width="3"/>
           <path d="M29 22H35V31H44V37H35V46H29V37H20V31H29V22Z" fill="#FBBF24"/>
         </svg>
       `;
@@ -699,189 +1029,180 @@
 
     function renderBrandWordmark(size = 'md', theme = 'dark') {
       const b = appState.branding || {};
-      const src = theme === 'light'
-        ? (b.wordmarkLightDataUrl || b.wordmarkDarkDataUrl || '')
-        : (b.wordmarkDarkDataUrl || b.wordmarkLightDataUrl || '');
-
-      if (src) {
-        const hClass = size === 'sm' ? 'h-8' : size === 'lg' ? 'h-12' : 'h-10';
-        return `<img src="${src}" alt="SKILLAid Wordmark" class="${hClass} w-auto object-contain" style="max-height:48px;" />`;
+      const imgUrl = theme === 'dark' ? b.wordmarkDarkDataUrl : b.wordmarkLightDataUrl;
+      const hClass = size === 'lg' ? 'h-9' : size === 'sm' ? 'h-6' : 'h-7';
+      if (imgUrl) {
+        return `<img src="${imgUrl}" alt="SKILLAid Wordmark" class="${hClass} w-auto object-contain" />`;
       }
-
-      const mainText = theme === 'light' ? 'text-[#031862]' : 'text-white';
-      const subText = theme === 'light' ? 'text-slate-600' : 'text-indigo-200';
-      const titleSize = size === 'sm' ? 'text-base' : size === 'lg' ? 'text-2xl' : 'text-lg';
+      const titleColor = theme === 'dark' ? 'text-white' : 'text-[#031862]';
+      const subColor = theme === 'dark' ? 'text-amber-300' : 'text-slate-500';
+      const textSize = size === 'lg' ? 'text-2xl' : size === 'sm' ? 'text-sm' : 'text-base';
       return `
         <div class="leading-tight text-left">
-          <div class="${titleSize} font-extrabold tracking-tight ${mainText}">
-            SKILL<span class="text-amber-400">Aid</span>
-          </div>
-          <div class="text-[10px] font-semibold tracking-wider uppercase ${subText}">
-            Professional Development Institute
-          </div>
+          <div class="${textSize} font-extrabold tracking-tight ${titleColor}">SKILL<span class="text-amber-400">Aid</span></div>
+          <div class="text-[9px] font-bold uppercase tracking-widest ${subColor}">Institute</div>
         </div>
       `;
     }
 
     function renderAllBrandSlots() {
-      const slots = [
-        ['login-brand-logo', renderBrandLogoMark('#031862', 'w-12 h-14')],
-        ['login-brand-wordmark', renderBrandWordmark('lg', 'dark')],
-        ['sidebar-brand-logo', renderBrandLogoMark('#031862', 'w-10 h-11')],
-        ['sidebar-brand-wordmark', renderBrandWordmark('sm', 'dark')],
-        ['mobile-brand-logo', renderBrandLogoMark('#031862', 'w-9 h-10')],
-        ['mobile-brand-wordmark', renderBrandWordmark('sm', 'dark')]
-      ];
-      slots.forEach(([id, html]) => {
-        const el = document.getElementById(id);
-        if (el) el.innerHTML = html;
-      });
-      updateBrowserFavicon();
-    }
+      const loginLogo = document.getElementById('login-brand-logo');
+      const loginWm = document.getElementById('login-brand-wordmark');
+      const mobLogo = document.getElementById('mobile-brand-logo');
+      const mobWm = document.getElementById('mobile-brand-wordmark');
+      const sideLogo = document.getElementById('sidebar-brand-logo');
+      const sideWm = document.getElementById('sidebar-brand-wordmark');
+      const fav = document.getElementById('dynamic-favicon');
 
-    function updateBrowserFavicon() {
-      let link = document.getElementById('dynamic-favicon');
-      if (!link) {
-        link = document.createElement('link');
-        link.id = 'dynamic-favicon';
-        link.rel = 'icon';
-        document.head.appendChild(link);
-      }
-      const customLogo = appState.branding && appState.branding.logoDataUrl;
-      if (customLogo) {
-        link.type = 'image/png';
-        link.href = customLogo;
-      } else {
-        link.type = 'image/svg+xml';
-        link.href = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 72'%3E%3Cpath d='M32 3L58 13V34C58 51.5 46.8 63.2 32 69C17.2 63.2 6 51.5 6 34V13L32 3Z' fill='%23031862' stroke='%23FBBF24' stroke-width='3'/%3E%3Cpath d='M29 22H35V31H44V37H35V46H29V37H20V31H29V22Z' fill='%23FBBF24'/%3E%3C/svg%3E";
+      if (loginLogo) loginLogo.innerHTML = renderBrandLogoMark('#031862', 'w-12 h-13');
+      if (loginWm) loginWm.innerHTML = renderBrandWordmark('lg', 'dark');
+      if (mobLogo) mobLogo.innerHTML = renderBrandLogoMark('#031862', 'w-8 h-9');
+      if (mobWm) mobWm.innerHTML = renderBrandWordmark('sm', 'dark');
+      if (sideLogo) sideLogo.innerHTML = renderBrandLogoMark('#031862', 'w-9 h-10');
+      if (sideWm) sideWm.innerHTML = renderBrandWordmark('md', 'dark');
+
+      const b = appState.branding || {};
+      if (fav && b.logoDataUrl) {
+        fav.href = b.logoDataUrl;
       }
     }
 
-    function compressImageDataUrl(file, maxWidth, maxHeight, callback) {
+    function handleBrandAssetUpload(event, assetKey) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
       const reader = new FileReader();
-      reader.onload = function (ev) {
-        const img = new Image();
-        img.onload = function () {
-          let w = img.width;
-          let h = img.height;
-          if (w > maxWidth || h > maxHeight) {
-            const ratio = Math.min(maxWidth / w, maxHeight / h);
-            w = Math.round(w * ratio);
-            h = Math.round(h * ratio);
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, h);
-          callback(canvas.toDataURL('image/png', 0.88));
-        };
-        img.src = ev.target.result;
+      reader.onload = () => {
+        appState.branding = appState.branding || {};
+        appState.branding[assetKey] = reader.result;
+        addAuditLog('Updated Brand Asset', assetKey);
+        saveState();
+        renderAllBrandSlots();
+        showToast('Brand graphic updated!');
+        renderApp();
       };
       reader.readAsDataURL(file);
     }
 
-    function handleUploadBrandAsset(event, key) {
-      const file = event.target.files[0];
-      if (!file) return;
-      const isLogo = key === 'logoDataUrl';
-      compressImageDataUrl(file, isLogo ? 220 : 480, isLogo ? 240 : 140, function (compressedUrl) {
-        appState.branding[key] = compressedUrl;
-        addAuditLog('Updated Branding', `Uploaded custom ${key}`);
-        saveState();
-        renderAllBrandSlots();
-        showToast('Brand image uploaded & optimized!');
-        if (currentUser) renderApp();
-      });
+    function clearBrandAsset(assetKey) {
+      appState.branding = appState.branding || {};
+      appState.branding[assetKey] = '';
+      saveState();
+      renderAllBrandSlots();
+      showToast('Reverted to default vector branding.', 'info');
+      renderApp();
     }
 
-    function clearBrandAsset(key) {
-      openConfirmModal({
-        title: 'Reset Brand Image',
-        message: 'Are you sure you want to remove this custom image and revert to the default brand asset?',
-        confirmText: 'Yes, Reset',
-        onConfirm: () => {
-          appState.branding[key] = '';
-          saveState();
-          renderAllBrandSlots();
-          showToast('Reverted to default brand asset.', 'info');
-          if (currentUser) renderApp();
-        }
-      });
-    }
-
-    // ==================== TOAST & MODAL HELPERS ====================
-    function showToast(message, type = 'success') {
-      const container = document.getElementById('toast-container');
-      const colors = {
-        success: 'bg-emerald-900 border-emerald-700 text-white',
-        error: 'bg-rose-900 border-rose-700 text-white',
-        info: 'bg-slate-900 border-slate-700 text-white'
-      };
-      const el = document.createElement('div');
-      el.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-xl text-xs font-bold flex items-center gap-2 transition-all duration-300 ${colors[type] || colors.success}`;
-      el.innerHTML = `<span>${escapeHtml(message)}</span>`;
-      container.appendChild(el);
-      setTimeout(() => {
-        el.style.opacity = '0';
-        setTimeout(() => el.remove(), 300);
-      }, 3000);
-    }
-
+    // ==================== UNIVERSAL MODAL, CONFIRM, TOAST & PRINT ENGINE ====================
     function openModal(innerHtml, maxWidthClass = 'max-w-xl') {
-      const modal = document.getElementById('universal-modal');
+      const backdrop = document.getElementById('universal-modal');
       const box = document.getElementById('universal-modal-box');
+      if (!backdrop || !box) return;
       box.className = `bg-white rounded-3xl shadow-2xl border border-slate-200 w-full ${maxWidthClass} overflow-hidden my-auto`;
       box.innerHTML = innerHtml;
-      modal.classList.remove('hidden');
+      backdrop.classList.remove('hidden');
       if (window.lucide) lucide.createIcons();
     }
 
     function closeModal() {
-      document.getElementById('universal-modal').classList.add('hidden');
+      const backdrop = document.getElementById('universal-modal');
+      if (backdrop) backdrop.classList.add('hidden');
     }
 
-    function openConfirmModal({ title = 'Confirm Delete', message = 'Are you sure you want to delete this item?', confirmText = 'Yes, Delete', onConfirm }) {
-      pendingConfirmAction = onConfirm;
+    let pendingConfirmCallback = null;
+    function openConfirmModal({ title = 'Are you sure?', message = 'This action cannot be undone.', confirmText = 'Yes, Confirm', onConfirm }) {
+      pendingConfirmCallback = typeof onConfirm === 'function' ? onConfirm : null;
       openModal(`
         <div class="px-6 py-4 bg-rose-700 text-white flex items-center justify-between">
           <h3 class="text-base font-extrabold">${escapeHtml(title)}</h3>
           <button type="button" onclick="closeModal()" class="text-white/70 hover:text-white text-xl cursor-pointer">&times;</button>
         </div>
-        <div class="p-6 space-y-4 text-xs">
-          <p class="text-slate-700 leading-relaxed font-medium">${message}</p>
-          <div class="flex justify-end gap-2 pt-2">
-            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-bold text-slate-700 hover:bg-slate-50 cursor-pointer">Cancel</button>
-            <button type="button" onclick="executePendingConfirmAction()" class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer">${escapeHtml(confirmText)}</button>
+        <div class="p-6 space-y-5 text-xs">
+          <p class="text-slate-700 leading-relaxed">${message}</p>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-bold text-slate-700 hover:bg-slate-50 cursor-pointer">
+              Cancel
+            </button>
+            <button type="button" onclick="executePendingConfirm()" class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer">
+              ${escapeHtml(confirmText)}
+            </button>
           </div>
         </div>
       `, 'max-w-md');
     }
 
-    function executePendingConfirmAction() {
-      const fn = pendingConfirmAction;
-      pendingConfirmAction = null;
+    function executePendingConfirm() {
+      const cb = pendingConfirmCallback;
+      pendingConfirmCallback = null;
       closeModal();
-      if (typeof fn === 'function') fn();
+      if (cb) cb();
     }
 
-    // ==================== AUTHENTICATION ====================
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const el = document.createElement('div');
+      const colors = type === 'error'
+        ? 'bg-rose-700 text-white border-rose-500'
+        : type === 'info'
+          ? 'bg-slate-900 text-white border-slate-700'
+          : 'bg-emerald-700 text-white border-emerald-500';
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-xl border text-xs font-bold flex items-center gap-2 transition-all ${colors}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function triggerA4PrintOrPdf(innerHtml, filename = 'SKILLAid_Document.pdf', asPDF = false) {
+      const printBox = document.getElementById('print-area-container');
+      if (!printBox) return;
+      printBox.innerHTML = innerHtml;
+      printBox.classList.remove('hidden');
+
+      if (asPDF && typeof html2pdf !== 'undefined') {
+        printBox.style.display = 'block';
+        const opt = {
+          margin: 8,
+          filename: filename,
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        };
+        html2pdf().set(opt).from(printBox).save().then(() => {
+          printBox.style.display = '';
+          printBox.classList.add('hidden');
+        }).catch(() => {
+          printBox.style.display = '';
+          window.print();
+        });
+      } else {
+        window.onafterprint = () => {
+          printBox.classList.add('hidden');
+        };
+        setTimeout(() => {
+          window.print();
+        }, 120);
+      }
+    }
+
+    // ==================== AUTHENTICATION & NAVIGATION SHELL ====================
     function switchAuthTab(tab) {
       const loginForm = document.getElementById('login-form');
       const regForm = document.getElementById('register-form');
       const btnLogin = document.getElementById('tab-btn-login');
       const btnReg = document.getElementById('tab-btn-register');
-
-      if (tab === 'login') {
-        loginForm.classList.remove('hidden');
-        regForm.classList.add('hidden');
-        btnLogin.className = 'py-2 rounded-lg bg-[#031862] text-white shadow-xs transition cursor-pointer';
-        btnReg.className = 'py-2 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer';
-      } else {
+      if (tab === 'register') {
         loginForm.classList.add('hidden');
         regForm.classList.remove('hidden');
         btnReg.className = 'py-2 rounded-lg bg-[#031862] text-white shadow-xs transition cursor-pointer';
         btnLogin.className = 'py-2 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer';
+      } else {
+        regForm.classList.add('hidden');
+        loginForm.classList.remove('hidden');
+        btnLogin.className = 'py-2 rounded-lg bg-[#031862] text-white shadow-xs transition cursor-pointer';
+        btnReg.className = 'py-2 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer';
       }
     }
 
@@ -891,19 +1212,24 @@
       const p = document.getElementById('login-password').value;
       const errBox = document.getElementById('login-error');
 
-      const found = appState.users.find(x => x.username.toLowerCase() === u.toLowerCase() && x.password === p);
+      const found = (appState.users || []).find(
+        usr => usr.username.toLowerCase() === u.toLowerCase() && usr.password === p
+      );
       if (!found) {
-        errBox.textContent = 'Invalid username or password. Try admin / 123 or staff1 / 123.';
+        errBox.textContent = 'Invalid username or password. Try "admin" / "123" or "staff1" / "123".';
         errBox.classList.remove('hidden');
         return;
       }
       errBox.classList.add('hidden');
-      completeLogin(found);
+      currentUser = found;
+      enterAppShell();
     }
 
     function quickLogin(role) {
-      const found = appState.users.find(x => x.role === role) || appState.users[0];
-      completeLogin(found);
+      const found = (appState.users || []).find(u => u.role === role) || appState.users[0];
+      if (!found) return;
+      currentUser = found;
+      enterAppShell();
     }
 
     function handleEmployeeRegister(e) {
@@ -914,35 +1240,35 @@
       const password = document.getElementById('reg-emp-password').value;
       const errBox = document.getElementById('reg-emp-error');
 
-      if (appState.users.some(x => x.username.toLowerCase() === username.toLowerCase())) {
-        errBox.textContent = 'Username already exists. Please choose another.';
+      if ((appState.users || []).some(u => u.username.toLowerCase() === username.toLowerCase())) {
+        errBox.textContent = 'That username is already taken.';
         errBox.classList.remove('hidden');
         return;
       }
-
+      errBox.classList.add('hidden');
       const newUser = {
         id: 'u-' + Date.now(),
+        name,
+        position,
         username,
         password,
-        name,
-        position: position || 'Staff Member',
         role: 'staff'
       };
       appState.users.push(newUser);
-      addAuditLog('Staff Account Created', `${name} (${username}) registered as ${newUser.position}`);
+      addAuditLog('Staff Self-Registered', `${name} (${username})`);
       saveState();
-      errBox.classList.add('hidden');
-      completeLogin(newUser);
+      currentUser = newUser;
+      enterAppShell();
+      showToast(`Welcome, ${name}!`);
     }
 
-    function completeLogin(user) {
-      currentUser = user;
+    function enterAppShell() {
       document.getElementById('auth-screen').classList.add('hidden');
       document.getElementById('app-shell').classList.remove('hidden');
-      document.getElementById('sidebar-user-name').textContent = user.name;
-      document.getElementById('sidebar-user-role').textContent = user.role === 'admin' ? 'Main Administrator' : (user.position || 'Front Desk Staff');
+      document.getElementById('sidebar-user-name').textContent = currentUser.name;
+      document.getElementById('sidebar-user-role').textContent =
+        currentUser.role === 'admin' ? `${currentUser.position || 'Administrator'} (Admin)` : `${currentUser.position || 'Staff'} (Staff)`;
       currentRoute = 'dashboard';
-      renderSidebarNav();
       renderApp();
     }
 
@@ -955,65 +1281,233 @@
     function toggleMobileSidebar() {
       const sb = document.getElementById('sidebar');
       const bd = document.getElementById('sidebar-backdrop');
-      sb.classList.toggle('-translate-x-full');
-      bd.classList.toggle('hidden');
+      if (!sb || !bd) return;
+      const isClosed = sb.classList.contains('-translate-x-full');
+      if (isClosed) {
+        sb.classList.remove('-translate-x-full');
+        bd.classList.remove('hidden');
+      } else {
+        sb.classList.add('-translate-x-full');
+        bd.classList.add('hidden');
+      }
     }
 
-    // ==================== NAVIGATION & SIDEBAR ====================
     const NAV_ITEMS = [
-      { id: 'dashboard', label: 'Executive Dashboard', icon: 'layout-dashboard', roles: ['admin', 'staff'] },
-      { id: 'students', label: 'Students & Profiles', icon: 'users', roles: ['admin', 'staff'] },
-      { id: 'classes', label: 'Classes & Batches', icon: 'graduation-cap', roles: ['admin', 'staff'] },
-      { id: 'invoices', label: 'Invoice Maker & Income', icon: 'receipt', roles: ['admin', 'staff'] },
-      { id: 'revenue', label: 'Revenue Ledger', icon: 'wallet', roles: ['admin', 'staff'] },
-      { id: 'inventory', label: 'Inventory & Stock', icon: 'package', roles: ['admin', 'staff'] },
-      { id: 'expenses', label: 'Operational Expenses', icon: 'credit-card', roles: ['admin', 'staff'] },
-      { id: 'pnl', label: 'Profit & Loss Statement', icon: 'file-spreadsheet', roles: ['admin'] },
-      { id: 'staff', label: 'Staff, Settings & Audit Logs', icon: 'shield-check', roles: ['admin'] }
+      { id: 'dashboard', label: 'Executive Dashboard', icon: 'layout-dashboard', roles: ['admin', 'staff'], subtitle: 'Overview of students, tuition collections & operational performance' },
+      { id: 'students', label: 'Students & Profiles', icon: 'users', roles: ['admin', 'staff'], subtitle: 'Student directory, installment balances & academic records' },
+      { id: 'classes', label: 'Classes & Batches', icon: 'book-open', roles: ['admin', 'staff'], subtitle: 'Manage courses, color tags, batch schedules & tuition fees' },
+      { id: 'invoices', label: 'Invoice', icon: 'receipt', roles: ['admin', 'staff'], subtitle: 'Issue dual A5/A4 tuition receipts & workshop income vouchers' },
+      { id: 'revenue', label: 'Revenue', icon: 'wallet', roles: ['admin', 'staff'], subtitle: 'Complete cash-in ledger across tuition & other income' },
+      { id: 'expenses', label: 'Expenses', icon: 'trending-down', roles: ['admin', 'staff'], subtitle: 'Track rent, salaries, utilities & teaching supply expenditures' },
+      { id: 'inventory', label: 'Inventory', icon: 'package', roles: ['admin', 'staff'], subtitle: 'Uniforms, textbooks, ID cards & stock movement audit log' },
+      { id: 'pnl', label: 'Profit & Loss Statement', icon: 'pie-chart', roles: ['admin'], subtitle: 'Color-coded income statement & net operating surplus' },
+      { id: 'staff', label: 'Backup', icon: 'shield-check', roles: ['admin'], subtitle: 'Cloud sync diagnostics, daily Drive backups, categories, branding & audit trail' }
     ];
 
-    function renderSidebarNav() {
+    function navigateTo(route) {
+      currentRoute = route;
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('sidebar-backdrop');
+      if (sb && !sb.classList.contains('-translate-x-full') && window.innerWidth < 1024) {
+        sb.classList.add('-translate-x-full');
+        if (bd) bd.classList.add('hidden');
+      }
+      renderApp();
+    }
+
+    function renderSidebar() {
       const nav = document.getElementById('sidebar-nav');
       if (!nav || !currentUser) return;
       const allowed = NAV_ITEMS.filter(item => item.roles.includes(currentUser.role));
       nav.innerHTML = allowed.map(item => {
         const active = currentRoute === item.id || (currentRoute === 'student-profile' && item.id === 'students');
         return `
-          <button onclick="navigateTo('${item.id}')"
-            class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition cursor-pointer ${
-              active
-                ? 'bg-amber-400 text-[#031862] font-extrabold shadow-sm'
-                : 'text-indigo-100 hover:bg-white/10 hover:text-white'
-            }">
+          <button type="button" onclick="navigateTo('${item.id}')"
+            class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition cursor-pointer ${active ? 'bg-amber-400 text-[#031862] font-extrabold shadow-sm' : 'text-indigo-100 hover:bg-white/10 hover:text-white'}">
             <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0"></i>
-            <span class="truncate">${item.label}</span>
+            <span class="truncate">${escapeHtml(item.label)}</span>
           </button>
         `;
       }).join('');
+    }
+
+    function renderTopBarActions() {
+      const titleEl = document.getElementById('page-title');
+      const subEl = document.getElementById('page-subtitle');
+      const actEl = document.getElementById('top-bar-actions');
+      if (!titleEl || !subEl || !actEl) return;
+
+      const meta = NAV_ITEMS.find(n => n.id === currentRoute) ||
+        (currentRoute === 'student-profile'
+          ? { label: 'Student Profile & Ledger', subtitle: 'Detailed academic record & payment history' }
+          : NAV_ITEMS[0]);
+      titleEl.textContent = meta.label;
+      subEl.textContent = meta.subtitle;
+
+      if (currentRoute === 'dashboard') {
+        actEl.innerHTML = `
+          <button onclick="openRegisterStudentModal()" class="px-3.5 py-2 rounded-xl bg-[#031862] hover:bg-indigo-900 text-white text-xs font-bold cursor-pointer">+ Register Student</button>
+          <button onclick="navigateTo('invoices')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">+ Issue Receipt</button>
+        `;
+      } else if (currentRoute === 'students') {
+        actEl.innerHTML = `
+          <button onclick="exportStudentsCSV()" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-bold cursor-pointer">Export CSV</button>
+          <button onclick="openRegisterStudentModal()" class="px-3.5 py-2 rounded-xl bg-[#031862] hover:bg-indigo-900 text-white text-xs font-bold cursor-pointer">+ Register Student</button>
+        `;
+      } else if (currentRoute === 'classes') {
+        actEl.innerHTML = `
+          <button onclick="openAddClassModal()" class="px-3.5 py-2 rounded-xl bg-[#031862] hover:bg-indigo-900 text-white text-xs font-bold cursor-pointer">+ Add Course / Class</button>
+        `;
+      } else if (currentRoute === 'revenue') {
+        actEl.innerHTML = `
+          <button onclick="exportFilteredRevenueCSV()" class="px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-xs font-bold cursor-pointer">CSV</button>
+          <button onclick="printFilteredRevenueList(false)" class="px-3 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold cursor-pointer">Print A4</button>
+          <button onclick="printFilteredRevenueList(true)" class="px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer">PDF</button>
+        `;
+      } else if (currentRoute === 'expenses') {
+        actEl.innerHTML = `
+          <button onclick="exportFilteredExpensesCSV()" class="px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-xs font-bold cursor-pointer">CSV</button>
+          <button onclick="printFilteredExpensesList(false)" class="px-3 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold cursor-pointer">Print A4</button>
+          <button onclick="openRecordExpenseModal()" class="px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold cursor-pointer">+ Record Expense</button>
+        `;
+      } else if (currentRoute === 'pnl') {
+        actEl.innerHTML = `
+          <button onclick="printPnLReport(false)" class="px-3.5 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold cursor-pointer">Print Statement (A4)</button>
+          <button onclick="printPnLReport(true)" class="px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer">Download PDF (A4)</button>
+        `;
+      } else {
+        actEl.innerHTML = '';
+      }
+    }
+
+    function renderApp() {
+      if (!currentUser) return;
+      renderSidebar();
+      renderTopBarActions();
+      const container = document.getElementById('main-content');
+      if (!container) return;
+
+      switch (currentRoute) {
+        case 'dashboard':
+          renderDashboardView(container);
+          break;
+        case 'students':
+          renderStudentsView(container);
+          break;
+        case 'student-profile':
+          renderStudentProfileView(container);
+          break;
+        case 'classes':
+          renderClassesView(container);
+          break;
+        case 'invoices':
+          renderInvoiceAndOtherIncomeView(container);
+          break;
+        case 'revenue':
+          renderRevenueView(container);
+          break;
+        case 'inventory':
+          renderInventoryView(container);
+          break;
+        case 'expenses':
+          renderExpensesView(container);
+          break;
+        case 'pnl':
+          renderPnLView(container);
+          break;
+        case 'staff':
+          renderStaffAuditView(container);
+          break;
+        default:
+          renderDashboardView(container);
+      }
+
       if (window.lucide) lucide.createIcons();
     }
 
-    function navigateTo(route) {
-      currentRoute = route;
-      const sb = document.getElementById('sidebar');
-      const bd = document.getElementById('sidebar-backdrop');
-      if (sb && !sb.classList.contains('-translate-x-full')) {
-        sb.classList.add('-translate-x-full');
-        bd.classList.add('hidden');
-      }
-      renderSidebarNav();
+    // ==================== TIMELINE PRESET BAR & STUDENT HELPERS ====================
+    function renderTimelinePresetBar(prefix, period, startVal, endVal) {
+      const presets = [
+        { id: 'today', label: 'Today' },
+        { id: 'this_month', label: 'This Month' },
+        { id: 'last_month', label: 'Last Month' },
+        { id: 'this_year', label: 'This Year' },
+        { id: 'all', label: 'All Time' },
+        { id: 'custom', label: 'Custom Range' }
+      ];
+      return `
+        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${presets.map(p => `
+              <button type="button" onclick="setTimelinePreset('${prefix}', '${p.id}')"
+                class="px-3 py-1.5 rounded-xl font-bold transition cursor-pointer ${period === p.id ? 'bg-[#031862] text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'}">
+                ${p.label}
+              </button>
+            `).join('')}
+          </div>
+          ${period === 'custom' ? `
+            <div class="flex items-center gap-2">
+              <input type="date" value="${escapeHtml(startVal)}" onchange="setTimelineCustomDate('${prefix}', 'start', this.value)" class="px-2.5 py-1 rounded-xl border border-slate-300 font-semibold" />
+              <span class="text-slate-400 font-bold">to</span>
+              <input type="date" value="${escapeHtml(endVal)}" onchange="setTimelineCustomDate('${prefix}', 'end', this.value)" class="px-2.5 py-1 rounded-xl border border-slate-300 font-semibold" />
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function setTimelinePreset(prefix, preset) {
+      if (prefix === 'dash') dashboardPeriod = preset;
+      else if (prefix === 'rev') revPeriod = preset;
+      else if (prefix === 'exp') expPeriod = preset;
+      else if (prefix === 'pnl') pnlPeriod = preset;
       renderApp();
     }
 
-    // ==================== STUDENT FEE & PHOTO HELPERS ====================
+    function setTimelineCustomDate(prefix, which, val) {
+      if (prefix === 'dash') {
+        if (which === 'start') dashboardStart = val;
+        else dashboardEnd = val;
+      } else if (prefix === 'rev') {
+        if (which === 'start') revStart = val;
+        else revEnd = val;
+      } else if (prefix === 'exp') {
+        if (which === 'start') expStart = val;
+        else expEnd = val;
+      } else if (prefix === 'pnl') {
+        if (which === 'start') pnlStart = val;
+        else pnlEnd = val;
+      }
+      renderApp();
+    }
+
+    function isDateInRange(dateStr, period, startStr, endStr) {
+      if (period === 'all' || !period) return true;
+      if (!dateStr) return false;
+      const today = getTodayDate();
+      if (period === 'today') return dateStr === today;
+      if (period === 'this_month') return dateStr.slice(0, 7) === today.slice(0, 7);
+      if (period === 'last_month') {
+        const d = new Date();
+        d.setMonth(d.getMonth() - 1);
+        const lm = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        return dateStr.slice(0, 7) === lm;
+      }
+      if (period === 'this_year') return dateStr.slice(0, 4) === today.slice(0, 4);
+      if (period === 'custom') {
+        if (startStr && dateStr < startStr) return false;
+        if (endStr && dateStr > endStr) return false;
+        return true;
+      }
+      return true;
+    }
+
     function getStudentNetFee(stu) {
-      const gross = Number(stu.courseFee) || 0;
-      const disc = Number(stu.discount) || 0;
-      return Math.max(0, gross - disc);
+      return Math.max(0, (Number(stu.courseFee) || 0) - (Number(stu.discount) || 0));
     }
 
     function getStudentPaidTotal(studentId) {
-      return appState.payments
+      return (appState.payments || [])
         .filter(p => p.studentId === studentId)
         .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
     }
@@ -1025,248 +1519,189 @@
       return Math.max(0, net - paid - forfeited);
     }
 
-    function calculateAge(dobStr) {
-      if (!dobStr) return '—';
-      const dob = new Date(dobStr);
-      if (isNaN(dob.getTime())) return '—';
-      const diff = Date.now() - dob.getTime();
-      const ageDt = new Date(diff);
-      return Math.abs(ageDt.getUTCFullYear() - 1970);
-    }
-
     function generateNextStudentCode(classId, batchId) {
       const cls = appState.classes.find(c => c.id === classId);
-      const batch = cls ? cls.batches.find(b => b.id === batchId) : null;
-      const prefix = `${cls ? cls.code : 'ST'}${batch ? batch.code : '01'}`;
-      const existing = appState.students.filter(s => s.classId === classId && s.batchId === batchId);
+      const batch = cls ? (cls.batches || []).find(b => b.id === batchId) : null;
+      const cCode = cls ? cls.code.toUpperCase() : 'ST';
+      const bCode = batch ? String(batch.code).padStart(2, '0') : '01';
+      const prefix = `${cCode}${bCode}`;
       let maxSeq = 0;
-      existing.forEach(s => {
-        const tail = parseInt((s.studentCode || '').replace(prefix, ''), 10);
-        if (!isNaN(tail) && tail > maxSeq) maxSeq = tail;
+      (appState.students || []).forEach(s => {
+        if ((s.studentCode || '').toUpperCase().startsWith(prefix)) {
+          const tail = parseInt(s.studentCode.slice(prefix.length), 10);
+          if (!isNaN(tail) && tail > maxSeq) maxSeq = tail;
+        }
       });
       return `${prefix}${String(maxSeq + 1).padStart(2, '0')}`;
     }
 
-    function renderStudentAvatar(stu, sizeClass = 'w-11 h-11 text-sm') {
-      const cls = appState.classes.find(c => c.id === stu.classId);
-      const bg = cls && cls.color ? cls.color : '#031862';
-      if (stu.photoDataUrl) {
+    function renderColorBadge(text, hex = '#1e3a8a') {
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-md font-mono font-extrabold text-[10px] tracking-wide" style="background-color: ${hex}18; color: ${hex}; border: 1px solid ${hex}40;">${escapeHtml(text)}</span>`;
+    }
+
+    function renderStudentAvatar(stu, sizeClass = 'w-10 h-10 text-xs') {
+      if (stu && stu.photoDataUrl) {
         return `<img src="${stu.photoDataUrl}" alt="${escapeHtml(stu.nameEnglish)}" class="${sizeClass} rounded-2xl object-cover border border-slate-200 shrink-0" />`;
       }
-      const initials = (stu.nameEnglish || 'ST')
+      const initials = (stu && stu.nameEnglish ? stu.nameEnglish : 'ST')
         .split(' ')
         .filter(Boolean)
         .slice(0, 2)
         .map(w => w[0].toUpperCase())
         .join('');
-      return `
-        <div class="${sizeClass} rounded-2xl font-extrabold text-white flex items-center justify-center shrink-0 shadow-xs" style="background-color: ${bg};">
-          ${escapeHtml(initials || 'ST')}
-        </div>
-      `;
+      return `<div class="${sizeClass} rounded-2xl bg-indigo-100 text-[#031862] font-extrabold flex items-center justify-center shrink-0">${escapeHtml(initials || 'ST')}</div>`;
     }
 
-    function handleStudentPhotoUpload(event, targetPreviewId, targetHiddenId) {
-      const file = event.target.files[0];
+    function handleStudentPhotoUpload(event, previewId, hiddenInputId) {
+      const file = event.target.files && event.target.files[0];
       if (!file) return;
-      compressImageDataUrl(file, 260, 260, function (compressedUrl) {
-        const hid = document.getElementById(targetHiddenId);
-        if (hid) hid.value = compressedUrl;
-        const prev = document.getElementById(targetPreviewId);
-        if (prev) {
-          prev.innerHTML = `<img src="${compressedUrl}" class="w-16 h-16 rounded-2xl object-cover border border-slate-300" />`;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const hidden = document.getElementById(hiddenInputId);
+        const preview = document.getElementById(previewId);
+        if (hidden) hidden.value = reader.result;
+        if (preview) {
+          preview.innerHTML = `<img src="${reader.result}" class="w-16 h-16 rounded-2xl object-cover" />`;
         }
-      });
+      };
+      reader.readAsDataURL(file);
     }
 
     function uploadStudentPhotoDirectly(event, studentId) {
-      const file = event.target.files[0];
-      if (!file) return;
+      const file = event.target.files && event.target.files[0];
+      const stu = appState.students.find(s => s.id === studentId);
+      if (!file || !stu) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        stu.photoDataUrl = reader.result;
+        saveState();
+        showToast('Student photo updated!');
+        renderApp();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function exportStudentsCSV() {
+      const list = getFilteredStudentsList();
+      const rows = [['Student ID', 'Name (English)', 'Name (Myanmar)', 'Course', 'Batch', 'NRC', 'Phone', 'Gender', 'DOB', 'How Did You Know Us', 'Course Fee', 'Discount', 'Paid', 'Remaining']];
+      list.forEach(s => {
+        const cls = appState.classes.find(c => c.id === s.classId);
+        const batch = cls ? (cls.batches || []).find(b => b.id === s.batchId) : null;
+        rows.push([
+          s.studentCode,
+          s.nameEnglish,
+          s.nameMyanmar || '',
+          cls ? cls.name : '',
+          batch ? batch.name : '',
+          s.nrc || '',
+          s.phone || '',
+          s.gender || '',
+          s.dob || '',
+          s.referralSource || '',
+          Number(s.courseFee) || 0,
+          Number(s.discount) || 0,
+          getStudentPaidTotal(s.id),
+          getStudentRemainingCredit(s)
+        ]);
+      });
+      const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `SKILLAid_Students_${getTodayDate()}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Students CSV exported!');
+    }
+
+    function printSingleStudentProfile(studentId, asPDF = false) {
       const stu = appState.students.find(s => s.id === studentId);
       if (!stu) return;
-      compressImageDataUrl(file, 260, 260, function (compressedUrl) {
-        stu.photoDataUrl = compressedUrl;
-        addAuditLog('Updated Student Photo', `${stu.studentCode} — ${stu.nameEnglish}`);
-        saveState();
-        showToast('Student profile photo updated!');
-        renderApp();
-      });
-    }
+      const cls = appState.classes.find(c => c.id === stu.classId);
+      const batch = cls ? (cls.batches || []).find(b => b.id === stu.batchId) : null;
+      const net = getStudentNetFee(stu);
+      const paid = getStudentPaidTotal(stu.id);
+      const rem = getStudentRemainingCredit(stu);
+      const stuPayments = appState.payments.filter(p => p.studentId === stu.id);
 
-    // ==================== TIMELINE FILTER HELPERS ====================
-    function isDateInRange(dateStr, period, startStr, endStr) {
-      if (!dateStr) return true;
-      if (period === 'all') return true;
-      const now = new Date();
-      const yyyy = now.getFullYear();
-      const mm = String(now.getMonth() + 1).padStart(2, '0');
-      if (period === 'this_month') {
-        return dateStr.startsWith(`${yyyy}-${mm}`);
-      }
-      if (period === 'last_month') {
-        const last = new Date(yyyy, now.getMonth() - 1, 1);
-        const ly = last.getFullYear();
-        const lm = String(last.getMonth() + 1).padStart(2, '0');
-        return dateStr.startsWith(`${ly}-${lm}`);
-      }
-      if (period === 'this_year') {
-        return dateStr.startsWith(`${yyyy}-`);
-      }
-      if (period === 'custom') {
-        if (startStr && dateStr < startStr) return false;
-        if (endStr && dateStr > endStr) return false;
-        return true;
-      }
-      return true;
-    }
+      const html = `
+        <div class="p-5 bg-white text-xs space-y-5">
+          <div class="flex items-center justify-between border-b-2 border-[#031862] pb-3">
+            <div class="flex items-center gap-3">
+              ${renderBrandLogoMark('#031862', 'w-11 h-12')}
+              <div>
+                ${renderBrandWordmark('md', 'light')}
+                <div class="text-[10px] text-slate-500">${escapeHtml(INSTITUTE_BRANDING.address)}</div>
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="text-sm font-extrabold text-[#031862] uppercase">Official Student Profile</div>
+              <div class="font-mono font-bold text-indigo-700">${escapeHtml(stu.studentCode)}</div>
+              <div class="text-[10px] text-slate-400">Printed: ${getTodayDate()}</div>
+            </div>
+          </div>
 
-    function renderTimelinePresetBar(prefix, period, startVal, endVal) {
-      const presets = [
-        { id: 'all', label: 'All Time' },
-        { id: 'this_month', label: 'This Month' },
-        { id: 'last_month', label: 'Last Month' },
-        { id: 'this_year', label: 'This Year' },
-        { id: 'custom', label: 'Custom Range' }
-      ];
-      return `
-        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
-          <div class="flex flex-wrap items-center gap-1.5">
-            ${presets.map(p => `
-              <button type="button" onclick="setTimelinePeriod('${prefix}', '${p.id}')"
-                class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                  period === p.id
-                    ? 'bg-[#031862] text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }">
-                ${p.label}
-              </button>
-            `).join('')}
+          <div class="grid grid-cols-2 gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <div><span class="text-slate-400 block text-[10px] uppercase font-bold">Full Name (English)</span><strong>${escapeHtml(stu.nameEnglish)}</strong></div>
+            <div><span class="text-slate-400 block text-[10px] uppercase font-bold">Full Name (Myanmar)</span><strong>${escapeHtml(stu.nameMyanmar || '—')}</strong></div>
+            <div><span class="text-slate-400 block text-[10px] uppercase font-bold">Course &amp; Batch</span><strong>${escapeHtml(cls ? cls.name : '—')} (${escapeHtml(batch ? batch.name : '—')})</strong></div>
+            <div><span class="text-slate-400 block text-[10px] uppercase font-bold">NRC Number</span><strong>${escapeHtml(stu.nrc || '—')}</strong></div>
+            <div><span class="text-slate-400 block text-[10px] uppercase font-bold">Phone</span><strong>${escapeHtml(stu.phone || '—')}</strong></div>
+            <div><span class="text-slate-400 block text-[10px] uppercase font-bold">How Did You Know Us</span><strong>${escapeHtml(stu.referralSource || '—')}</strong></div>
+            <div class="col-span-2"><span class="text-slate-400 block text-[10px] uppercase font-bold">Address</span><strong>${escapeHtml(stu.address || '—')}</strong></div>
           </div>
-          <div class="flex items-center gap-2 text-xs ${period === 'custom' ? '' : 'opacity-60'}">
-            <input type="date" value="${escapeHtml(startVal)}" onchange="setTimelineCustomDate('${prefix}', 'start', this.value)"
-              class="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold" />
-            <span class="text-slate-400 font-bold">to</span>
-            <input type="date" value="${escapeHtml(endVal)}" onchange="setTimelineCustomDate('${prefix}', 'end', this.value)"
-              class="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold" />
+
+          <div class="grid grid-cols-3 gap-3 text-center">
+            <div class="p-3 rounded-xl border border-slate-200"><div class="text-[10px] uppercase text-slate-400 font-bold">Net Fee</div><div class="text-sm font-extrabold">${formatMMK(net)}</div></div>
+            <div class="p-3 rounded-xl border border-emerald-200 bg-emerald-50"><div class="text-[10px] uppercase text-emerald-700 font-bold">Total Paid</div><div class="text-sm font-extrabold text-emerald-800">${formatMMK(paid)}</div></div>
+            <div class="p-3 rounded-xl border border-amber-200 bg-amber-50"><div class="text-[10px] uppercase text-amber-700 font-bold">Remaining</div><div class="text-sm font-extrabold text-amber-800">${formatMMK(rem)}</div></div>
           </div>
+
+          <table class="w-full text-left border-collapse text-[11px]">
+            <thead>
+              <tr class="bg-slate-100 border-y border-slate-300 font-extrabold uppercase text-[10px]">
+                <th class="py-2 px-2">Receipt No.</th>
+                <th class="py-2 px-2">Date</th>
+                <th class="py-2 px-2">Description</th>
+                <th class="py-2 px-2">Method</th>
+                <th class="py-2 px-2 text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+              ${stuPayments.map(p => `
+                <tr>
+                  <td class="py-2 px-2 font-mono font-bold">${escapeHtml(p.invoiceNo)}</td>
+                  <td class="py-2 px-2">${escapeHtml(p.date)}</td>
+                  <td class="py-2 px-2">${escapeHtml(p.description)}</td>
+                  <td class="py-2 px-2">${escapeHtml(p.method)}</td>
+                  <td class="py-2 px-2 text-right font-bold">${formatMMK(p.amount)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
         </div>
       `;
-    }
-
-    function setTimelinePeriod(prefix, val) {
-      if (prefix === 'dash') dashboardPeriod = val;
-      if (prefix === 'rev') revPeriod = val;
-      if (prefix === 'exp') expPeriod = val;
-      if (prefix === 'pnl') pnlPeriod = val;
-      renderApp();
-    }
-
-    function setTimelineCustomDate(prefix, edge, val) {
-      if (prefix === 'dash') { dashboardPeriod = 'custom'; if (edge === 'start') dashboardStart = val; else dashboardEnd = val; }
-      if (prefix === 'rev') { revPeriod = 'custom'; if (edge === 'start') revStart = val; else revEnd = val; }
-      if (prefix === 'exp') { expPeriod = 'custom'; if (edge === 'start') expStart = val; else expEnd = val; }
-      if (prefix === 'pnl') { pnlPeriod = 'custom'; if (edge === 'start') pnlStart = val; else pnlEnd = val; }
-      renderApp();
-    }
-
-    // ==================== MAIN VIEW ROUTER ====================
-    function renderApp() {
-      if (!currentUser) return;
-      const titleEl = document.getElementById('page-title');
-      const subEl = document.getElementById('page-subtitle');
-      const actionsEl = document.getElementById('top-bar-actions');
-      const mainEl = document.getElementById('main-content');
-
-      actionsEl.innerHTML = '';
-
-      if (currentRoute === 'dashboard') {
-        titleEl.textContent = 'Executive Dashboard';
-        subEl.textContent = 'Real-time enrollment, tuition revenue, pending credits & batch analytics';
-        actionsEl.innerHTML = `
-          <button onclick="openRegisterStudentModal()" class="px-3.5 py-2 rounded-xl bg-[#031862] hover:bg-indigo-900 text-white text-xs font-bold shadow-xs cursor-pointer">+ Register Student</button>
-          <button onclick="navigateTo('invoices')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer">+ Issue Receipt</button>
-        `;
-        renderDashboardView(mainEl);
-      } else if (currentRoute === 'students') {
-        titleEl.textContent = 'Students & Profiles';
-        subEl.textContent = 'Manage student registrations, batch rosters, installment credits & profile printouts';
-        actionsEl.innerHTML = `
-          <button onclick="exportFilteredStudentsCSV()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer">Export CSV</button>
-          <button onclick="printFilteredStudentsList(false)" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer">Print Roster (A4)</button>
-          <button onclick="printFilteredStudentsList(true)" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">PDF Roster</button>
-          <button onclick="openRegisterStudentModal()" class="px-3.5 py-2 rounded-xl bg-[#031862] hover:bg-indigo-900 text-white text-xs font-bold shadow-xs cursor-pointer">+ Register Student</button>
-        `;
-        renderStudentsView(mainEl);
-      } else if (currentRoute === 'student-profile') {
-        titleEl.textContent = 'Student Academic & Fee Profile';
-        subEl.textContent = 'Complete personal record, tuition ledger & printable A4 student profile';
-        renderStudentProfileView(mainEl);
-      } else if (currentRoute === 'classes') {
-        titleEl.textContent = 'Classes & Batches';
-        subEl.textContent = 'Configure academic programs, batch schedules & batch tuition fees';
-        actionsEl.innerHTML = `
-          <button onclick="openAddClassModal()" class="px-3.5 py-2 rounded-xl bg-[#031862] hover:bg-indigo-900 text-white text-xs font-bold shadow-xs cursor-pointer">+ Add Course / Class</button>
-        `;
-        renderClassesView(mainEl);
-      } else if (currentRoute === 'invoices') {
-        titleEl.textContent = 'Official Invoice Maker & Other Income';
-        subEl.textContent = 'Generate 2-Up Vertical A4 receipts (Student Copy + Office Copy)';
-        renderInvoiceAndOtherIncomeView(mainEl);
-      } else if (currentRoute === 'revenue') {
-        titleEl.textContent = 'Unified Revenue Ledger';
-        subEl.textContent = 'Chronological record of all tuition installments & workshop/other income';
-        actionsEl.innerHTML = `
-          <button onclick="exportFilteredRevenueCSV()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer">Export CSV</button>
-          <button onclick="printFilteredRevenueList(false)" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer">Print Ledger (A4)</button>
-          <button onclick="printFilteredRevenueList(true)" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">PDF Ledger</button>
-          <button onclick="navigateTo('invoices')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer">+ New Receipt</button>
-        `;
-        renderRevenueView(mainEl);
-      } else if (currentRoute === 'inventory') {
-        titleEl.textContent = 'Inventory & Stock Issuance';
-        subEl.textContent = 'Track lab coats, textbooks, medical kits & student issuances';
-        renderInventoryView(mainEl);
-      } else if (currentRoute === 'expenses') {
-        titleEl.textContent = 'Operational Expenses';
-        subEl.textContent = 'Track campus rent, salaries, lab consumables & categories';
-        actionsEl.innerHTML = `
-          <button onclick="exportFilteredExpensesCSV()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer">Export CSV</button>
-          <button onclick="printFilteredExpensesList(false)" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer">Print Expenses (A4)</button>
-          <button onclick="printFilteredExpensesList(true)" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">PDF Expenses</button>
-          <button onclick="openRecordExpenseModal()" class="px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold shadow-xs cursor-pointer">+ Record Expense</button>
-        `;
-        renderExpensesView(mainEl);
-      } else if (currentRoute === 'pnl') {
-        titleEl.textContent = 'Profit & Loss Statement';
-        subEl.textContent = 'Color-coded P&L grouped by course classes and expense categories';
-        actionsEl.innerHTML = `
-          <button onclick="printPnLReport(false)" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer">Print P&amp;L (A4)</button>
-          <button onclick="printPnLReport(true)" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">Download PDF (A4)</button>
-        `;
-        renderPnLView(mainEl);
-      } else if (currentRoute === 'staff') {
-        titleEl.textContent = 'Staff, Settings & Audit Logs';
-        subEl.textContent = 'Manage staff accounts, cloud sync, branding wordmarks, payment methods & categories';
-        renderStaffAuditView(mainEl);
-      }
-
-      if (window.lucide) lucide.createIcons();
+      triggerA4PrintOrPdf(html, `${stu.studentCode}_Profile.pdf`, asPDF);
     }
 
     // ==================== 1. EXECUTIVE DASHBOARD ====================
     function renderDashboardView(container) {
       const filteredStudents = appState.students.filter(s => isDateInRange(s.regDate, dashboardPeriod, dashboardStart, dashboardEnd));
-      const filteredTuition = appState.payments.filter(p => isDateInRange(p.date, dashboardPeriod, dashboardStart, dashboardEnd));
-      const filteredOther = appState.otherIncome.filter(o => isDateInRange(o.date, dashboardPeriod, dashboardStart, dashboardEnd));
-      const filteredExpenses = appState.expenses.filter(e => isDateInRange(e.date, dashboardPeriod, dashboardStart, dashboardEnd));
-
-      const tuitionTotal = filteredTuition.reduce((s, p) => s + (Number(p.amount) || 0), 0);
-      const otherTotal = filteredOther.reduce((s, o) => s + (Number(o.amount) || 0), 0);
+      const tuitionTotal = appState.payments
+        .filter(p => isDateInRange(p.date, dashboardPeriod, dashboardStart, dashboardEnd))
+        .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+      const otherTotal = appState.otherIncome
+        .filter(o => isDateInRange(o.date, dashboardPeriod, dashboardStart, dashboardEnd))
+        .reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
       const totalRevenue = tuitionTotal + otherTotal;
-      const totalExpenses = filteredExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+
+      const totalExpenses = appState.expenses
+        .filter(e => isDateInRange(e.date, dashboardPeriod, dashboardStart, dashboardEnd))
+        .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
       const pendingStudents = appState.students.filter(s => getStudentRemainingCredit(s) > 0);
-      const totalRemainingCredits = pendingStudents.reduce((s, st) => s + getStudentRemainingCredit(st), 0);
+      const totalRemainingCredits = pendingStudents.reduce((sum, s) => sum + getStudentRemainingCredit(s), 0);
       const lowStockItems = appState.inventory.filter(i => (Number(i.stock) || 0) <= (Number(i.minAlert) || 0));
 
       container.innerHTML = `
@@ -4282,121 +4717,187 @@
     function renderStaffAuditView(container) {
       const b = appState.branding || {};
       const customCfg = localStorage.getItem(CUSTOM_FIREBASE_CFG_KEY) || '';
+      const backupCfg = Object.assign(getDefaultState().backupConfig, appState.backupConfig || {});
+      const snapshots = loadDailySnapshots();
+      const syncDiag = window.cloudSyncDiagnostics || {
+        status: 'connecting',
+        projectId: 'zweproject',
+        path: 'artifacts/skillaid-institute-erp/public/data/skillaid_state/master_v1',
+        lastPush: 'Not yet',
+        lastPull: 'Not yet',
+        errorReason: ''
+      };
 
       container.innerHTML = `
         <div class="space-y-6">
-          <!-- Brand Wordmark & Logo Customization -->
-          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-            <div>
-              <h3 class="text-base font-extrabold text-slate-900">Institute Branding (Crest Logo + Light &amp; Dark Wordmarks)</h3>
-              <p class="text-xs text-slate-500">Upload a white/gold wordmark for dark sidebar/login backgrounds, and a dark navy wordmark for white A4 receipts &amp; reports.</p>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-              <!-- Crest Logo -->
-              <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3">
-                <div class="font-extrabold text-slate-800">1. Crest / Shield Logo (Also Browser Tab Icon)</div>
-                <div class="h-16 flex items-center justify-center bg-white rounded-xl border border-slate-200 p-2">
-                  ${renderBrandLogoMark('#031862', 'w-11 h-12')}
-                </div>
-                <div class="flex items-center gap-2">
-                  <label class="px-3 py-1.5 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">
-                    Upload Logo
-                    <input type="file" accept="image/*" onchange="handleUploadBrandAsset(event, 'logoDataUrl')" class="hidden" />
-                  </label>
-                  ${b.logoDataUrl ? `<button type="button" onclick="clearBrandAsset('logoDataUrl')" class="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 font-bold cursor-pointer">Reset Default</button>` : ''}
-                </div>
-              </div>
-
-              <!-- Dark Background Wordmark -->
-              <div class="p-4 rounded-2xl border border-slate-200 bg-[#031862] text-white space-y-3">
-                <div class="font-extrabold text-amber-300">2. Wordmark for Dark Background (Sidebar/Login)</div>
-                <div class="h-16 flex items-center justify-center bg-[#021147] rounded-xl border border-white/15 p-2">
-                  ${renderBrandWordmark('md', 'dark')}
-                </div>
-                <div class="flex items-center gap-2">
-                  <label class="px-3 py-1.5 rounded-xl bg-amber-400 text-[#031862] font-extrabold cursor-pointer">
-                    Upload Light Text
-                    <input type="file" accept="image/*" onchange="handleUploadBrandAsset(event, 'wordmarkDarkDataUrl')" class="hidden" />
-                  </label>
-                  ${b.wordmarkDarkDataUrl ? `<button type="button" onclick="clearBrandAsset('wordmarkDarkDataUrl')" class="px-2.5 py-1.5 rounded-xl bg-white/15 text-white font-bold cursor-pointer">Reset</button>` : ''}
-                </div>
-              </div>
-
-              <!-- Light Background Wordmark -->
-              <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3">
-                <div class="font-extrabold text-slate-800">3. Wordmark for Light Background (A4 Receipts)</div>
-                <div class="h-16 flex items-center justify-center bg-white rounded-xl border border-slate-200 p-2">
-                  ${renderBrandWordmark('md', 'light')}
-                </div>
-                <div class="flex items-center gap-2">
-                  <label class="px-3 py-1.5 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">
-                    Upload Dark Text
-                    <input type="file" accept="image/*" onchange="handleUploadBrandAsset(event, 'wordmarkLightDataUrl')" class="hidden" />
-                  </label>
-                  ${b.wordmarkLightDataUrl ? `<button type="button" onclick="clearBrandAsset('wordmarkLightDataUrl')" class="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 font-bold cursor-pointer">Reset</button>` : ''}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Color-Coded Categories & Payment Methods Manager -->
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            ${renderCategoryManagerCard('Payment Methods', 'paymentMethods')}
-            ${renderCategoryManagerCard('Other Income Categories', 'incomeCategories')}
-            ${renderCategoryManagerCard('Expense Categories', 'expenseCategories')}
-            ${renderCategoryManagerCard('Inventory Categories', 'inventoryCategories')}
-          </div>
-
-          <!-- Staff & Admin User Management -->
+          <!-- Cross-Device Cloud Sync Diagnostics (Laptop <-> Mobile) -->
           <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4 text-xs">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h3 class="text-base font-extrabold text-slate-900">Staff &amp; Administrator Accounts</h3>
-                <p class="text-slate-500">Manage portal logins and access roles</p>
+                <div class="flex items-center gap-2">
+                  <h3 class="text-base font-extrabold text-slate-900">Cross-Device Cloud Sync (Laptop &amp; Mobile)</h3>
+                  <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${syncDiag.status === 'online' ? 'bg-emerald-100 text-emerald-800' : syncDiag.status === 'error' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}">
+                    ${syncDiag.status === 'online' ? 'Connected' : syncDiag.status === 'error' ? 'Sync Blocked / Offline' : 'Connecting...'}
+                  </span>
+                </div>
+                <p class="text-slate-500 mt-0.5">Both your laptop and mobile must show <strong>Connected</strong> to the same project (<code class="font-mono text-indigo-700">${escapeHtml(syncDiag.projectId)}</code>) to sync automatically.</p>
               </div>
-              <button onclick="openAddStaffUserModal()" class="px-3.5 py-2 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">+ Add Staff / Admin</button>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="if (window.forcePushCloudNow) window.forcePushCloudNow();"
+                  class="px-3.5 py-2 rounded-xl bg-[#031862] hover:bg-indigo-900 text-white font-bold cursor-pointer">
+                  Force Push This Device to Cloud
+                </button>
+                <button type="button" onclick="if (window.forcePullCloudNow) window.forcePullCloudNow();"
+                  class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">
+                  Force Pull Latest from Cloud
+                </button>
+              </div>
             </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-left border-collapse">
-                <thead>
-                  <tr class="border-b border-slate-200 text-[10px] font-extrabold uppercase text-slate-500">
-                    <th class="py-2.5 px-3">Name</th>
-                    <th class="py-2.5 px-3">Username</th>
-                    <th class="py-2.5 px-3">Position</th>
-                    <th class="py-2.5 px-3">Role</th>
-                    <th class="py-2.5 px-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                  ${appState.users.map(u => `
-                    <tr>
-                      <td class="py-2.5 px-3 font-bold">${escapeHtml(u.name)}</td>
-                      <td class="py-2.5 px-3 font-mono">${escapeHtml(u.username)}</td>
-                      <td class="py-2.5 px-3">${escapeHtml(u.position || '—')}</td>
-                      <td class="py-2.5 px-3">
-                        <span class="px-2 py-0.5 rounded-md font-extrabold uppercase text-[10px] ${u.role === 'admin' ? 'bg-indigo-100 text-indigo-800' : 'bg-emerald-100 text-emerald-800'}">${escapeHtml(u.role)}</span>
-                      </td>
-                      <td class="py-2.5 px-3 text-right space-x-1">
-                        <button onclick="openEditStaffUserModal('${u.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-[11px] cursor-pointer">Edit</button>
-                        ${u.id !== currentUser.id ? `<button onclick="openDeleteStaffUserModal('${u.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] cursor-pointer">Delete</button>` : ''}
-                      </td>
-                    </tr>
-                  `).join('')}
-                </tbody>
-              </table>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+              <div>
+                <span class="text-[10px] font-extrabold uppercase text-slate-400 block">Firebase Project ID</span>
+                <span class="font-mono font-bold text-slate-800">${escapeHtml(syncDiag.projectId)}</span>
+              </div>
+              <div>
+                <span class="text-[10px] font-extrabold uppercase text-slate-400 block">Last Sent to Cloud</span>
+                <span class="font-bold text-slate-800">${escapeHtml(syncDiag.lastPush || 'Not yet')}</span>
+              </div>
+              <div>
+                <span class="text-[10px] font-extrabold uppercase text-slate-400 block">Last Received from Cloud</span>
+                <span class="font-bold text-slate-800">${escapeHtml(syncDiag.lastPull || 'Not yet')}</span>
+              </div>
             </div>
+
+            ${syncDiag.errorReason ? `
+              <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 space-y-1">
+                <div class="font-extrabold">Why sync is currently blocked on this device:</div>
+                <div class="font-mono text-[11px]">${escapeHtml(syncDiag.errorReason)}</div>
+                <div class="text-[11px] text-rose-700 pt-1">
+                  If this says <strong>permission-denied</strong>, open your Firebase Console &rarr; Firestore Database &rarr; <strong>Rules</strong> and make sure read/write access is enabled for <code class="font-mono">artifacts/{document=**}</code>.
+                </div>
+              </div>
+            ` : ''}
           </div>
 
-          <!-- Cloud Sync & JSON Backup / Restore -->
-          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4 text-xs">
-            <h3 class="text-base font-extrabold text-slate-900">Cloud Sync &amp; Local JSON Backup</h3>
-            <div class="flex flex-wrap items-center gap-3">
-              <button onclick="exportFullJsonBackup()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">Download Full JSON Backup</button>
-              <label class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold cursor-pointer">
-                Restore from JSON Backup
-                <input type="file" accept=".json" onchange="importFullJsonBackup(event)" class="hidden" />
-              </label>
+          <!-- Automated Daily Timestamped Backups & Google Drive Storage -->
+          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-5 text-xs">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 class="text-base font-extrabold text-slate-900">Daily Timestamped JSON Backups &amp; Google Drive Sync</h3>
+                <p class="text-slate-500">Automatically captures a timestamped snapshot each day and uploads it to your Google Drive folder.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="createTimestampedSnapshot('Manual Snapshot'); showToast('Timestamped snapshot created!'); renderApp();"
+                  class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold cursor-pointer">
+                  + Create Snapshot Now
+                </button>
+                <button type="button" onclick="uploadBackupToGoogleDrive(null, false)"
+                  class="px-3.5 py-2 rounded-xl bg-[#031862] hover:bg-indigo-900 text-white font-bold cursor-pointer">
+                  Backup to Google Drive Now
+                </button>
+                <button type="button" onclick="exportFullJsonBackup()"
+                  class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">
+                  Download Timestamped .JSON
+                </button>
+              </div>
             </div>
+
+            <!-- Google Drive Webhook Configuration -->
+            <form onsubmit="saveDriveBackupSettings(event)" class="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-200 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="font-extrabold text-indigo-950">Google Drive Automatic Backup Destination</div>
+                <button type="button" onclick="openDriveSetupGuideModal()" class="px-3 py-1 rounded-lg bg-white border border-indigo-300 text-indigo-800 hover:bg-indigo-100 font-bold cursor-pointer">
+                  View 1-Minute Google Drive Setup Script
+                </button>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div class="md:col-span-2">
+                  <label class="block font-bold text-slate-700 mb-1">Google Apps Script Web App URL</label>
+                  <input type="url" id="drive-webhook-url" value="${escapeHtml(backupCfg.driveWebhookUrl || '')}"
+                    placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono text-[11px]" />
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-700 mb-1">Google Drive Folder Name</label>
+                  <input type="text" id="drive-folder-name" value="${escapeHtml(backupCfg.driveFolderName || 'SKILLAid ERP Backups')}"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold" />
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <label class="inline-flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
+                  <input type="checkbox" id="drive-auto-daily" ${backupCfg.autoDailyDrive !== false ? 'checked' : ''} class="rounded text-[#031862]" />
+                  <span>Automatically upload daily timestamped JSON backup to Google Drive once per day</span>
+                </label>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-[#031862] hover:bg-indigo-900 text-white font-bold cursor-pointer">
+                  Save Drive Settings
+                </button>
+              </div>
+              ${backupCfg.lastDriveTimestamp ? `
+                <div class="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
+                  Last Drive Sync: <strong>${escapeHtml(backupCfg.lastDriveStatus || 'Sent')}</strong> &mdash; ${escapeHtml(backupCfg.lastDriveTimestamp)}
+                </div>
+              ` : ''}
+            </form>
+
+            <!-- Rolling 7-Day Local Timestamped Snapshots Table -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="font-extrabold text-slate-800">Built-In Daily Timestamped Snapshots (Last ${snapshots.length} / 7 Days)</span>
+                <span class="text-[11px] text-slate-400">Stored locally for instant 1-click rollback</span>
+              </div>
+              <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                <table class="w-full text-left border-collapse">
+                  <thead>
+                    <tr class="bg-slate-50 border-b border-slate-200 text-[10px] font-extrabold uppercase text-slate-500">
+                      <th class="py-2.5 px-3">Timestamp</th>
+                      <th class="py-2.5 px-3">Backup Filename</th>
+                      <th class="py-2.5 px-3">Type</th>
+                      <th class="py-2.5 px-3">Records Summary</th>
+                      <th class="py-2.5 px-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${snapshots.length ? snapshots.map(s => `
+                      <tr class="hover:bg-slate-50">
+                        <td class="py-2.5 px-3 font-mono font-bold text-slate-800 whitespace-nowrap">${escapeHtml(s.timestamp)}</td>
+                        <td class="py-2.5 px-3 font-mono text-[11px] text-indigo-700">${escapeHtml(s.fileName)} <span class="text-slate-400">(${s.sizeKB} KB)</span></td>
+                        <td class="py-2.5 px-3">
+                          <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold ${s.label === 'Daily Auto-Backup' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-700'}">
+                            ${escapeHtml(s.label)}
+                          </span>
+                        </td>
+                        <td class="py-2.5 px-3 text-slate-600">${s.studentCount} Students &bull; ${s.paymentCount} Receipts &bull; ${s.expenseCount} Expenses</td>
+                        <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-1">
+                          <button type="button" onclick="downloadSnapshotById('${s.id}')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-[11px] cursor-pointer">Download</button>
+                          ${backupCfg.driveWebhookUrl ? `<button type="button" onclick="uploadBackupToGoogleDrive(loadDailySnapshots().find(x => x.id === '${s.id}'), false)" class="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-bold text-[11px] cursor-pointer">Send to Drive</button>` : ''}
+                          <button type="button" onclick="restoreSnapshotById('${s.id}')" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-[11px] cursor-pointer">Restore</button>
+                          <button type="button" onclick="deleteSnapshotById('${s.id}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] cursor-pointer">Del</button>
+                        </td>
+                      </tr>
+                    `).join('') : `<tr><td colspan="5" class="py-6 text-center text-slate-400">No snapshots yet. Click "+ Create Snapshot Now" above.</td></tr>`}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Manual File Restore & Custom Firebase Override -->
+            <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="font-bold text-slate-800">Restore from External .JSON Backup File</div>
+                <div class="text-[11px] text-slate-500">Upload a previously downloaded or Google Drive JSON backup file to roll back all records.</div>
+              </div>
+              <div class="flex items-center gap-2">
+                <label class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold cursor-pointer">
+                  Choose .JSON File to Restore
+                  <input type="file" accept=".json" onchange="importFullJsonBackup(event)" class="hidden" />
+                </label>
+                <button type="button" onclick="resetToDefaultSeedData()" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold cursor-pointer">
+                  Reset Sample Data
+                </button>
+              </div>
+            </div>
+
             <div class="pt-3 border-t border-slate-100 space-y-2">
               <label class="block font-bold text-slate-700">Custom Firebase Config JSON (Optional Override — Active Default: Project <span class="font-mono text-indigo-700">zweproject</span>)</label>
               <textarea id="custom-fb-cfg-input" rows="3" placeholder='Paste {"apiKey":"...","authDomain":"...","projectId":"..."} here if connecting to a different Firebase project'
@@ -4405,6 +4906,97 @@
                 <button onclick="saveCustomFirebaseConfig()" class="px-3.5 py-1.5 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">Save &amp; Connect Firebase</button>
                 <button onclick="clearCustomFirebaseConfig()" class="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold cursor-pointer">Use Default Cloud Project</button>
               </div>
+            </div>
+          </div>
+
+          <!-- Brand Logo & Wordmark Customization -->
+          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4 text-xs">
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900">Institute Brand Logo &amp; Wordmarks</h3>
+              <p class="text-slate-500">Upload custom PNG/SVG logo &amp; wordmarks for sidebar, login screen, and A4 printed receipts.</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-2">
+                <div class="font-bold text-slate-800">1. Shield / Emblem Logo</div>
+                <div class="h-14 flex items-center">${renderBrandLogoMark('#031862', 'w-11 h-12')}</div>
+                <div class="flex items-center gap-2">
+                  <label class="px-3 py-1.5 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">
+                    Upload Logo
+                    <input type="file" accept="image/*" onchange="handleBrandAssetUpload(event, 'logoDataUrl')" class="hidden" />
+                  </label>
+                  ${b.logoDataUrl ? `<button type="button" onclick="clearBrandAsset('logoDataUrl')" class="px-2.5 py-1.5 rounded-xl bg-white border border-slate-300 font-bold cursor-pointer">Reset</button>` : ''}
+                </div>
+              </div>
+              <div class="p-4 rounded-2xl border border-slate-200 bg-[#031862] text-white space-y-2">
+                <div class="font-bold">2. Dark-Background Wordmark</div>
+                <div class="h-14 flex items-center">${renderBrandWordmark('md', 'dark')}</div>
+                <div class="flex items-center gap-2">
+                  <label class="px-3 py-1.5 rounded-xl bg-amber-400 text-[#031862] font-bold cursor-pointer">
+                    Upload Light Text
+                    <input type="file" accept="image/*" onchange="handleBrandAssetUpload(event, 'wordmarkDarkDataUrl')" class="hidden" />
+                  </label>
+                  ${b.wordmarkDarkDataUrl ? `<button type="button" onclick="clearBrandAsset('wordmarkDarkDataUrl')" class="px-2.5 py-1.5 rounded-xl bg-white/15 text-white font-bold cursor-pointer">Reset</button>` : ''}
+                </div>
+              </div>
+              <div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2">
+                <div class="font-bold text-slate-800">3. Light-Background Wordmark (Receipts)</div>
+                <div class="h-14 flex items-center">${renderBrandWordmark('md', 'light')}</div>
+                <div class="flex items-center gap-2">
+                  <label class="px-3 py-1.5 rounded-xl bg-slate-800 text-white font-bold cursor-pointer">
+                    Upload Dark Text
+                    <input type="file" accept="image/*" onchange="handleBrandAssetUpload(event, 'wordmarkLightDataUrl')" class="hidden" />
+                  </label>
+                  ${b.wordmarkLightDataUrl ? `<button type="button" onclick="clearBrandAsset('wordmarkLightDataUrl')" class="px-2.5 py-1.5 rounded-xl bg-slate-100 font-bold cursor-pointer">Reset</button>` : ''}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Category & Payment Method Managers -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ${renderCategoryManagerCard('Payment Methods', 'paymentMethods')}
+            ${renderCategoryManagerCard('Other Income Categories', 'incomeCategories')}
+            ${renderCategoryManagerCard('Expense Categories', 'expenseCategories')}
+            ${renderCategoryManagerCard('Inventory Categories', 'inventoryCategories')}
+          </div>
+
+          <!-- Staff & Admin Accounts -->
+          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4 text-xs">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-base font-extrabold text-slate-900">Staff &amp; Administrator Accounts</h3>
+                <p class="text-slate-500">Manage portal logins and role permissions</p>
+              </div>
+              <button type="button" onclick="openAddStaffUserModal()" class="px-3.5 py-2 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">+ Add User</button>
+            </div>
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-[10px] font-extrabold uppercase text-slate-500">
+                    <th class="py-2.5 px-3">Full Name</th>
+                    <th class="py-2.5 px-3">Position</th>
+                    <th class="py-2.5 px-3">Username</th>
+                    <th class="py-2.5 px-3">Role</th>
+                    <th class="py-2.5 px-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${(appState.users || []).map(u => `
+                    <tr>
+                      <td class="py-2.5 px-3 font-bold text-slate-900">${escapeHtml(u.name)}</td>
+                      <td class="py-2.5 px-3 text-slate-600">${escapeHtml(u.position || '—')}</td>
+                      <td class="py-2.5 px-3 font-mono font-bold text-indigo-700">${escapeHtml(u.username)}</td>
+                      <td class="py-2.5 px-3">
+                        <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase ${u.role === 'admin' ? 'bg-indigo-100 text-indigo-800' : 'bg-emerald-100 text-emerald-800'}">${escapeHtml(u.role)}</span>
+                      </td>
+                      <td class="py-2.5 px-3 text-right space-x-1">
+                        <button type="button" onclick="openEditStaffUserModal('${u.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-[11px] cursor-pointer">Edit</button>
+                        ${appState.users.length > 1 ? `<button type="button" onclick="openDeleteStaffUserModal('${u.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] cursor-pointer">Delete</button>` : ''}
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
             </div>
           </div>
 
@@ -4525,7 +5117,6 @@
 
       list[idx] = { name: newName, color: newColor };
 
-      // Propagate rename across existing records so historical entries keep their category & color badge
       if (oldName !== newName) {
         if (stateKey === 'paymentMethods') {
           (appState.payments || []).forEach(p => { if (p.method === oldName) p.method = newName; });
@@ -4548,40 +5139,6 @@
       saveState();
       closeModal();
       showToast('Category updated!');
-      renderApp();
-    }
-
-    function openEditCategoryColorModal(stateKey, idx) {
-      const item = appState[stateKey][idx];
-      if (!item) return;
-      const name = typeof item === 'string' ? item : item.name;
-      const color = typeof item === 'object' && item.color ? item.color : '#1e3a8a';
-      openModal(`
-        <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
-          <h3 class="text-base font-extrabold">Choose Color — ${escapeHtml(name)}</h3>
-          <button onclick="closeModal()" class="text-white/70 hover:text-white text-xl cursor-pointer">&times;</button>
-        </div>
-        <div class="p-6 space-y-4 text-xs">
-          ${renderColorSwatchPicker('edit-cat-swatch-val', color)}
-          <div class="flex justify-end gap-2">
-            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Cancel</button>
-            <button type="button" onclick="saveEditedCategoryColor('${stateKey}', ${idx})" class="px-5 py-2 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">Apply Color</button>
-          </div>
-        </div>
-      `, 'max-w-sm');
-    }
-
-    function saveEditedCategoryColor(stateKey, idx) {
-      const val = document.getElementById('edit-cat-swatch-val').value;
-      const item = appState[stateKey][idx];
-      if (typeof item === 'string') {
-        appState[stateKey][idx] = { name: item, color: val };
-      } else {
-        item.color = val;
-      }
-      saveState();
-      closeModal();
-      showToast('Color updated!');
       renderApp();
     }
 
@@ -4734,251 +5291,85 @@
     }
 
     function exportFullJsonBackup() {
+      const ts = getTimestampParts();
+      const fileName = `SKILLAid_ERP_Backup_${ts.fileStamp}.json`;
       const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `SKILLAid_ERP_Backup_${getTodayDate()}.json`;
+      a.download = fileName;
       a.click();
       URL.revokeObjectURL(url);
-      showToast('Full JSON backup downloaded!');
+      showToast(`Downloaded ${fileName}`);
     }
 
     function importFullJsonBackup(event) {
-      const file = event.target.files[0];
+      const file = event.target.files && event.target.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = function (ev) {
+      reader.onload = () => {
         try {
-          const parsed = JSON.parse(ev.target.result);
-          if (parsed && parsed.students && parsed.classes) {
-            appState = Object.assign(getDefaultState(), parsed);
-            saveState();
-            renderAllBrandSlots();
-            showToast('Backup restored & synced!');
-            renderApp();
-          } else {
-            showToast('Invalid SKILLAid backup JSON file.', 'error');
+          const parsed = JSON.parse(reader.result);
+          if (!parsed || typeof parsed !== 'object') {
+            showToast('Invalid JSON backup file.', 'error');
+            return;
           }
+          createTimestampedSnapshot('Pre-Restore Safety Snapshot');
+          appState = Object.assign(getDefaultState(), parsed);
+          appState.branding = Object.assign(getDefaultState().branding, parsed.branding || {});
+          appState.backupConfig = Object.assign(getDefaultState().backupConfig, parsed.backupConfig || {});
+          addAuditLog('Restored External JSON Backup', file.name);
+          saveState();
+          renderAllBrandSlots();
+          showToast('Full ERP database restored from JSON!');
+          renderApp();
         } catch (err) {
-          showToast('Could not parse JSON file.', 'error');
+          showToast('Could not parse JSON backup file.', 'error');
         }
       };
       reader.readAsText(file);
     }
 
     function saveCustomFirebaseConfig() {
-      const raw = document.getElementById('custom-fb-cfg-input').value.trim();
-      if (!raw) return;
+      const raw = document.getElementById('custom-fb-cfg-input')?.value.trim();
+      if (!raw) {
+        showToast('Please paste a valid Firebase config JSON.', 'error');
+        return;
+      }
       try {
-        JSON.parse(raw);
-        localStorage.setItem(CUSTOM_FIREBASE_CFG_KEY, raw);
+        const parsed = JSON.parse(raw);
+        if (!parsed.projectId) {
+          showToast('Missing projectId in Firebase config JSON.', 'error');
+          return;
+        }
+        localStorage.setItem(CUSTOM_FIREBASE_CFG_KEY, JSON.stringify(parsed));
         showToast('Custom Firebase config saved! Reloading...');
-        setTimeout(() => location.reload(), 800);
+        setTimeout(() => window.location.reload(), 600);
       } catch (e) {
-        showToast('Invalid JSON format in Firebase config.', 'error');
+        showToast('Invalid JSON format.', 'error');
       }
     }
 
     function clearCustomFirebaseConfig() {
+      localStorage.removeItem(CUSTOM_FIREBASE_CFG_KEY);
+      showToast('Reverted to default cloud project. Reloading...');
+      setTimeout(() => window.location.reload(), 600);
+    }
+
+    function resetToDefaultSeedData() {
       openConfirmModal({
-        title: 'Reset Cloud Configuration',
-        message: 'Are you sure you want to remove the custom Firebase override and reconnect to the default cloud project?',
-        confirmText: 'Yes, Reset & Reload',
+        title: 'Reset to Sample Seed Data',
+        message: 'Are you sure you want to reset all students, receipts, classes, and expenses back to the starter sample records? A safety backup snapshot will be created first.',
+        confirmText: 'Yes, Reset Data',
         onConfirm: () => {
-          localStorage.removeItem(CUSTOM_FIREBASE_CFG_KEY);
-          showToast('Reverted to default Firebase project. Reloading...');
-          setTimeout(() => location.reload(), 800);
+          createTimestampedSnapshot('Pre-Reset Safety Snapshot');
+          appState = getDefaultState();
+          saveState();
+          renderAllBrandSlots();
+          showToast('Sample data restored!', 'info');
+          renderApp();
         }
       });
-    }
-
-    // ==================== 10. CSV EXPORT & A4 PRINT / PDF GENERATION ====================
-    function exportFilteredStudentsCSV() {
-      const filtered = getFilteredStudentsList();
-      const rows = [['Student ID', 'Name (English)', 'Name (Myanmar)', 'Course', 'Batch', 'NRC', 'Phone', 'How Did You Know Us', 'Net Fee', 'Paid', 'Remaining Credit']];
-      filtered.forEach(s => {
-        const cls = appState.classes.find(c => c.id === s.classId);
-        const batch = cls ? cls.batches.find(b => b.id === s.batchId) : null;
-        rows.push([
-          s.studentCode,
-          s.nameEnglish,
-          s.nameMyanmar || '',
-          cls ? cls.name : '',
-          batch ? batch.name : '',
-          s.nrc || '',
-          s.phone || '',
-          s.referralSource || '',
-          getStudentNetFee(s),
-          getStudentPaidTotal(s.id),
-          getStudentRemainingCredit(s)
-        ]);
-      });
-      const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `SKILLAid_Students_${getTodayDate()}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast('Student CSV exported!');
-    }
-
-    function printFilteredStudentsList(asPDF = false) {
-      const filtered = getFilteredStudentsList();
-      const clsObj = appState.classes.find(c => c.id === studentClassFilter);
-      const batchObj = clsObj ? clsObj.batches.find(b => b.id === studentBatchFilter) : null;
-      const scopeTitle = clsObj
-        ? `${clsObj.code} — ${clsObj.name}${batchObj ? ` (${batchObj.name})` : ''}`
-        : 'All Classes & Batches';
-
-      const html = `
-        <div class="p-4 bg-white text-xs space-y-4">
-          <div class="flex items-center justify-between border-b-2 border-[#031862] pb-3">
-            <div class="flex items-center gap-3">
-              ${renderBrandLogoMark('#031862', 'w-11 h-12')}
-              <div>
-                ${renderBrandWordmark('md', 'light')}
-                <div class="text-[10px] text-slate-500">${escapeHtml(INSTITUTE_BRANDING.address)}</div>
-              </div>
-            </div>
-            <div class="text-right">
-              <div class="text-sm font-extrabold text-[#031862] uppercase">Student Enrollment Roster</div>
-              <div class="text-xs font-bold text-slate-700">${escapeHtml(scopeTitle)}</div>
-              <div class="text-[10px] text-slate-400">Total: ${filtered.length} Student(s) &bull; Printed: ${getTodayDate()}</div>
-            </div>
-          </div>
-
-          <table class="w-full text-left border-collapse text-[11px]">
-            <thead>
-              <tr class="bg-slate-100 border-y border-slate-300 font-extrabold uppercase text-[10px]">
-                <th class="py-2 px-2">#</th>
-                <th class="py-2 px-2">Student ID</th>
-                <th class="py-2 px-2">Full Name</th>
-                <th class="py-2 px-2">NRC Number</th>
-                <th class="py-2 px-2">Phone</th>
-                <th class="py-2 px-2 text-right">Paid</th>
-                <th class="py-2 px-2 text-right">Remaining</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-200">
-              ${filtered.map((s, idx) => `
-                <tr>
-                  <td class="py-2 px-2">${idx + 1}</td>
-                  <td class="py-2 px-2 font-mono font-bold">${escapeHtml(s.studentCode)}</td>
-                  <td class="py-2 px-2 font-bold">${escapeHtml(s.nameEnglish)} ${s.nameMyanmar ? `(${escapeHtml(s.nameMyanmar)})` : ''}</td>
-                  <td class="py-2 px-2 font-mono">${escapeHtml(s.nrc || '—')}</td>
-                  <td class="py-2 px-2">${escapeHtml(s.phone || '—')}</td>
-                  <td class="py-2 px-2 text-right font-bold text-emerald-700">${formatMMK(getStudentPaidTotal(s.id))}</td>
-                  <td class="py-2 px-2 text-right font-bold text-amber-800">${formatMMK(getStudentRemainingCredit(s))}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
-      `;
-      triggerA4PrintOrPdf(html, `SKILLAid_Roster_${getTodayDate()}.pdf`, asPDF);
-    }
-
-    function printSingleStudentProfile(studentId, asPDF = false) {
-      const stu = appState.students.find(s => s.id === studentId);
-      if (!stu) return;
-      const cls = appState.classes.find(c => c.id === stu.classId);
-      const batch = cls ? cls.batches.find(b => b.id === stu.batchId) : null;
-      const pays = appState.payments.filter(p => p.studentId === stu.id);
-
-      const html = `
-        <div class="p-6 bg-white text-xs space-y-5">
-          <div class="flex items-center justify-between border-b-2 border-[#031862] pb-4">
-            <div class="flex items-center gap-3">
-              ${renderBrandLogoMark('#031862', 'w-12 h-13')}
-              <div>
-                ${renderBrandWordmark('md', 'light')}
-                <div class="text-[10px] text-slate-500">${escapeHtml(INSTITUTE_BRANDING.address)}</div>
-              </div>
-            </div>
-            <div class="text-right">
-              <div class="text-base font-extrabold text-[#031862] uppercase">Official Student Record</div>
-              <div class="font-mono font-bold text-indigo-700">${escapeHtml(stu.studentCode)}</div>
-            </div>
-          </div>
-
-          <div class="flex items-start gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-200">
-            ${renderStudentAvatar(stu, 'w-20 h-20 text-xl')}
-            <div class="grid grid-cols-2 gap-x-8 gap-y-2 flex-1">
-              <div><span class="text-slate-400 block text-[10px] uppercase font-bold">Student Name</span><span class="font-extrabold text-sm">${escapeHtml(stu.nameEnglish)} ${stu.nameMyanmar ? `(${escapeHtml(stu.nameMyanmar)})` : ''}</span></div>
-              <div><span class="text-slate-400 block text-[10px] uppercase font-bold">Course &amp; Batch</span><span class="font-bold">${escapeHtml(cls ? cls.name : '—')} (${escapeHtml(batch ? batch.name : '—')})</span></div>
-              <div><span class="text-slate-400 block text-[10px] uppercase font-bold">NRC Number</span><span class="font-mono font-bold">${escapeHtml(stu.nrc || '—')}</span></div>
-              <div><span class="text-slate-400 block text-[10px] uppercase font-bold">Phone</span><span class="font-bold">${escapeHtml(stu.phone || '—')}</span></div>
-              <div><span class="text-slate-400 block text-[10px] uppercase font-bold">Gender / DOB</span><span>${escapeHtml(stu.gender || '—')} / ${escapeHtml(stu.dob || '—')}</span></div>
-              <div><span class="text-slate-400 block text-[10px] uppercase font-bold">Guardian</span><span>${escapeHtml(stu.guardianName || '—')} (${escapeHtml(stu.guardianPhone || '—')})</span></div>
-              <div><span class="text-slate-400 block text-[10px] uppercase font-bold">How Did You Know Us</span><span>${escapeHtml(stu.referralSource || '—')}</span></div>
-              <div><span class="text-slate-400 block text-[10px] uppercase font-bold">Address</span><span>${escapeHtml(stu.address || '—')}</span></div>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-4 gap-3 p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 font-bold">
-            <div><span class="text-[10px] text-slate-500 block">Gross Fee</span>${formatMMK(stu.courseFee)}</div>
-            <div><span class="text-[10px] text-slate-500 block">Net Payable</span>${formatMMK(getStudentNetFee(stu))}</div>
-            <div><span class="text-[10px] text-slate-500 block">Total Paid</span><span class="text-emerald-700">${formatMMK(getStudentPaidTotal(stu.id))}</span></div>
-            <div><span class="text-[10px] text-slate-500 block">Remaining Credit</span><span class="text-amber-800">${formatMMK(getStudentRemainingCredit(stu))}</span></div>
-          </div>
-
-          <div>
-            <div class="font-extrabold uppercase text-[11px] mb-2">Payment Receipt History</div>
-            <table class="w-full text-left border-collapse text-[11px]">
-              <thead>
-                <tr class="bg-slate-100 border-y border-slate-300 font-extrabold uppercase text-[10px]">
-                  <th class="py-2 px-2">Receipt No.</th>
-                  <th class="py-2 px-2">Date</th>
-                  <th class="py-2 px-2">Description</th>
-                  <th class="py-2 px-2">Method</th>
-                  <th class="py-2 px-2 text-right">Amount</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-200">
-                ${pays.map(p => `
-                  <tr>
-                    <td class="py-2 px-2 font-mono font-bold">${escapeHtml(p.invoiceNo)}</td>
-                    <td class="py-2 px-2">${escapeHtml(p.date)}</td>
-                    <td class="py-2 px-2">${escapeHtml(p.description)}</td>
-                    <td class="py-2 px-2">${escapeHtml(p.method)}</td>
-                    <td class="py-2 px-2 text-right font-bold text-emerald-700">${formatMMK(p.amount)}</td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      `;
-      triggerA4PrintOrPdf(html, `${stu.studentCode}_Profile.pdf`, asPDF);
-    }
-
-    function triggerA4PrintOrPdf(innerHtml, filename, asPDF = false) {
-      const container = document.getElementById('print-area-container');
-      container.innerHTML = innerHtml;
-
-      if (asPDF && typeof html2pdf !== 'undefined') {
-        container.classList.remove('hidden');
-        container.style.display = 'block';
-        html2pdf()
-          .set({
-            margin: 10,
-            filename: filename,
-            image: { type: 'jpeg', quality: 0.98 },
-            html2canvas: { scale: 2, useCORS: true },
-            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-          })
-          .from(container)
-          .save()
-          .then(() => {
-            container.style.display = 'none';
-            container.classList.add('hidden');
-          });
-      } else {
-        window.print();
-      }
     }
 
     // ==================== INITIAL BOOT ====================
@@ -4986,11 +5377,14 @@
     document.addEventListener('DOMContentLoaded', () => {
       renderAllBrandSlots();
       if (window.lucide) lucide.createIcons();
+      setTimeout(() => {
+        runAutomaticDailyBackupCheck();
+      }, 3500);
     });
   </script>
 
   <!-- ==================== 5. ASYNC NON-BLOCKING CDN SCRIPTS (CHART.JS, HTML2PDF, FIREBASE SYNC) ==================== -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js" defer onload="if (currentUser && currentRoute === 'dashboard') initDashboardCharts();"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js" defer onload="if (typeof currentUser !== 'undefined' && currentUser && currentRoute === 'dashboard') initDashboardCharts();"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
 
   <script type="module">
@@ -4998,10 +5392,22 @@
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import { initializeFirestore, setLogLevel, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-    // Prevent noisy SDK console.error messages when device/network blocks Firestore streams
     setLogLevel('silent');
 
-    function updateCloudBadges(status, label) {
+    window.cloudSyncDiagnostics = {
+      status: 'connecting',
+      projectId: 'zweproject',
+      path: 'artifacts/skillaid-institute-erp/public/data/skillaid_state/master_v1',
+      lastPush: 'Not yet',
+      lastPull: 'Not yet',
+      errorReason: ''
+    };
+
+    function updateCloudBadges(status, label, errorReason = '') {
+      window.cloudSyncDiagnostics.status = status;
+      if (errorReason) window.cloudSyncDiagnostics.errorReason = errorReason;
+      else if (status === 'online') window.cloudSyncDiagnostics.errorReason = '';
+
       const loginBadge = document.getElementById('login-cloud-badge');
       const sideBadge = document.getElementById('sidebar-cloud-status');
       const dotColor = status === 'online' ? 'bg-emerald-400' : status === 'error' ? 'bg-rose-400' : 'bg-amber-400 animate-pulse';
@@ -5013,8 +5419,10 @@
         loginBadge.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColor}"></span><span>${label}</span>`;
       }
       if (sideBadge) {
-        sideBadge.className = `flex items-center gap-2 px-3 py-1.5 rounded-xl text-[11px] font-semibold ${bgStyle} ${textColor}`;
-        sideBadge.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColor}"></span><span>${label}</span>`;
+        sideBadge.onclick = () => { if (typeof navigateTo === 'function') navigateTo('staff'); };
+        sideBadge.title = errorReason ? `Sync Issue: ${errorReason} (Click for diagnostics)` : 'Click to view Cloud Sync status & controls';
+        sideBadge.className = `flex items-center gap-2 px-3 py-1.5 rounded-xl text-[11px] font-semibold cursor-pointer ${bgStyle} ${textColor}`;
+        sideBadge.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColor}"></span><span class="truncate">${label}</span>`;
       }
     }
 
@@ -5024,61 +5432,66 @@
       if (firebaseInitialized) return;
 
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        updateCloudBadges('error', 'Local Offline Backup');
+        updateCloudBadges('error', 'Local Offline Backup', 'Device browser reports offline');
         return;
       }
 
       firebaseInitialized = true;
 
-      // Fallback timer so UI never stays stuck on "Connecting to Cloud..." if network is restricted
       const connectTimeout = setTimeout(() => {
-        updateCloudBadges('error', 'Local Offline Backup');
-      }, 8000);
+        if (window.cloudSyncDiagnostics.status !== 'online') {
+          updateCloudBadges('error', 'Local Offline Backup', 'Connection timed out after 10s (check internet or Firebase rules)');
+        }
+      }, 10000);
 
       try {
-        let fbConfig = DEFAULT_EMBEDDED_FIREBASE_CONFIG;
+        let fbConfig = typeof DEFAULT_EMBEDDED_FIREBASE_CONFIG !== 'undefined'
+          ? DEFAULT_EMBEDDED_FIREBASE_CONFIG
+          : { projectId: 'zweproject' };
+
         const customRaw = localStorage.getItem(CUSTOM_FIREBASE_CFG_KEY);
         if (customRaw) {
           fbConfig = JSON.parse(customRaw);
-        } else if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-          fbConfig = JSON.parse(__firebase_config);
         }
 
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'skillaid-institute-erp';
+        const appId = 'skillaid-institute-erp';
+        window.cloudSyncDiagnostics.projectId = fbConfig.projectId || 'zweproject';
+        window.cloudSyncDiagnostics.path = `artifacts/${appId}/public/data/skillaid_state/master_v1`;
+
         const fbApp = initializeApp(fbConfig);
         const auth = getAuth(fbApp);
-        // Use long polling for reliable connectivity across restricted networks and browser sandboxes
         const db = initializeFirestore(fbApp, {
-          experimentalForceLongPolling: true
+          experimentalAutoDetectLongPolling: true
         });
 
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
-        }
-
-        const user = auth.currentUser;
-        if (!user) {
-          clearTimeout(connectTimeout);
-          updateCloudBadges('error', 'Local Offline Backup');
-          return;
+        try {
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else if (!auth.currentUser) {
+            await signInAnonymously(auth);
+          }
+        } catch (authErr) {
+          // Proceed even if anonymous auth is disabled in Firebase Console
         }
 
         const mainDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'skillaid_state', 'master_v1');
         let isApplyingRemote = false;
 
-        // Expose Chunk-Capable Cloud Push
-        window.pushStateToFirebase = async function (stateObj) {
-          if (isApplyingRemote || !auth.currentUser || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+        window.pushStateToFirebase = async function (stateObj, isManual = false) {
+          if (isApplyingRemote) return false;
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            if (isManual) showToast('Your device is offline.', 'error');
+            return false;
+          }
           try {
             const serialized = JSON.stringify(stateObj);
             const CHUNK_SIZE = 750000;
+            const nowTs = Date.now();
             if (serialized.length <= CHUNK_SIZE) {
               await setDoc(mainDocRef, {
                 mode: 'single',
                 payload: serialized,
-                updatedAt: Date.now()
+                updatedAt: nowTs
               });
             } else {
               const totalChunks = Math.ceil(serialized.length / CHUNK_SIZE);
@@ -5089,15 +5502,74 @@
               await setDoc(mainDocRef, {
                 mode: 'chunked',
                 totalChunks,
-                updatedAt: Date.now()
+                updatedAt: nowTs
               });
             }
+            window.cloudSyncDiagnostics.lastPush = new Date().toLocaleTimeString();
+            updateCloudBadges('online', `Cloud Synced (${fbConfig.projectId})`);
+            if (isManual) {
+              showToast('All data pushed to Cloud! Refresh or check your other device.');
+              if (currentUser && currentRoute === 'staff') renderApp();
+            }
+            return true;
           } catch (err) {
-            // Silently retain localStorage copy if offline
+            const reason = err && err.code ? `${err.code}: ${err.message}` : String(err);
+            updateCloudBadges('error', 'Sync Blocked (Click Info)', reason);
+            if (isManual) {
+              showToast(`Cloud Push Failed: ${err.code || 'Check Firebase Rules'}`, 'error');
+              if (currentUser && currentRoute === 'staff') renderApp();
+            }
+            return false;
           }
         };
 
-        // Initial Read & Realtime Listener
+        window.forcePushCloudNow = async function () {
+          showToast('Pushing local data to Cloud...', 'info');
+          await window.pushStateToFirebase(appState, true);
+        };
+
+        window.forcePullCloudNow = async function () {
+          try {
+            showToast('Pulling latest data from Cloud...', 'info');
+            const snap = await getDoc(mainDocRef);
+            if (!snap.exists()) {
+              showToast('No cloud backup found yet. Click "Force Push This Device to Cloud" first.', 'info');
+              return;
+            }
+            const meta = snap.data();
+            let rawJson = '';
+            if (meta.mode === 'single' && meta.payload) {
+              rawJson = meta.payload;
+            } else if (meta.mode === 'chunked' && meta.totalChunks) {
+              const parts = [];
+              for (let i = 0; i < meta.totalChunks; i++) {
+                const cSnap = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'skillaid_state', `chunk_${i}`));
+                if (cSnap.exists()) parts.push(cSnap.data().data || '');
+              }
+              rawJson = parts.join('');
+            }
+            if (rawJson) {
+              const remoteState = JSON.parse(rawJson);
+              isApplyingRemote = true;
+              appState = Object.assign(getDefaultState(), remoteState);
+              appState.branding = Object.assign(getDefaultState().branding, remoteState.branding || {});
+              appState.backupConfig = Object.assign(getDefaultState().backupConfig, remoteState.backupConfig || {});
+              localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(appState));
+              renderAllBrandSlots();
+              if (currentUser) renderApp();
+              isApplyingRemote = false;
+              window.cloudSyncDiagnostics.lastPull = new Date().toLocaleTimeString();
+              updateCloudBadges('online', `Cloud Synced (${fbConfig.projectId})`);
+              showToast('Pulled latest records from Cloud!');
+            }
+          } catch (err) {
+            const reason = err && err.code ? `${err.code}: ${err.message}` : String(err);
+            updateCloudBadges('error', 'Sync Blocked (Click Info)', reason);
+            showToast(`Cloud Pull Failed: ${err.code || 'Check Firebase Rules'}`, 'error');
+            if (currentUser && currentRoute === 'staff') renderApp();
+          }
+        };
+
         onSnapshot(mainDocRef, async (snap) => {
           clearTimeout(connectTimeout);
           if (!snap.exists()) {
@@ -5125,37 +5597,39 @@
                 isApplyingRemote = true;
                 appState = Object.assign(getDefaultState(), remoteState);
                 appState.branding = Object.assign(getDefaultState().branding, remoteState.branding || {});
+                appState.backupConfig = Object.assign(getDefaultState().backupConfig, remoteState.backupConfig || {});
                 localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(appState));
                 renderAllBrandSlots();
                 if (currentUser) renderApp();
                 isApplyingRemote = false;
+                window.cloudSyncDiagnostics.lastPull = new Date().toLocaleTimeString();
               }
             } catch (parseErr) {
               console.warn('Remote state parse error:', parseErr);
             }
           }
           updateCloudBadges('online', `Cloud Synced (${fbConfig.projectId})`);
-        }, () => {
+          runAutomaticDailyBackupCheck();
+        }, (snapErr) => {
           clearTimeout(connectTimeout);
-          updateCloudBadges('error', 'Local Offline Backup');
+          const reason = snapErr && snapErr.code ? `${snapErr.code}: ${snapErr.message}` : String(snapErr);
+          updateCloudBadges('error', 'Local Offline Backup', reason);
         });
-      } catch (e) {
+      } catch (err) {
         clearTimeout(connectTimeout);
-        firebaseInitialized = false;
-        updateCloudBadges('error', 'Local Offline Backup');
+        const reason = err && err.code ? `${err.code}: ${err.message}` : String(err);
+        updateCloudBadges('error', 'Local Offline Backup', reason);
       }
     }
 
-    window.addEventListener('offline', () => {
-      updateCloudBadges('error', 'Local Offline Backup');
-    });
-    window.addEventListener('online', () => {
-      if (!firebaseInitialized) {
-        initFirebaseRealtimeSync();
-      }
-    });
-
     initFirebaseRealtimeSync();
+    window.addEventListener('online', () => {
+      firebaseInitialized = false;
+      initFirebaseRealtimeSync();
+    });
+    window.addEventListener('offline', () => {
+      updateCloudBadges('error', 'Local Offline Backup', 'Device went offline');
+    });
   </script>
 </body>
 </html>
