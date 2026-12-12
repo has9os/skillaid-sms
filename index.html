@@ -287,6 +287,15 @@
       phone: '09257775152, 09766551661'
     };
 
+    const REFERRAL_SOURCES = [
+      'TikTok',
+      'Facebook',
+      'YouTube',
+      'Friends',
+      'Alumni',
+      'Other'
+    ];
+
     const COURSE_COLOR_PALETTE = [
       { name: 'Royal Navy', hex: '#1e3a8a' },
       { name: 'Emerald Green', hex: '#047857' },
@@ -458,6 +467,7 @@
             nrc: '12/KaTaTa(N)148920',
             phone: '09-421098765',
             address: 'No. 45, 38th Street, Kyauktadar Tsp, Yangon',
+            referralSource: 'Facebook',
             guardianName: 'U Kyaw Moe',
             guardianPhone: '09-5123456',
             education: 'B.Sc (Chemistry)',
@@ -480,6 +490,7 @@
             nrc: '12/PaZaTa(N)092341',
             phone: '09-798123456',
             address: 'Botahtaung Pagoda Rd, Yangon',
+            referralSource: 'TikTok',
             guardianName: 'Daw Khin Marlar',
             guardianPhone: '09-250112233',
             education: 'Grade 12 Passed',
@@ -612,6 +623,7 @@
     let currentUser = null;
     let currentRoute = 'dashboard';
     let selectedStudentProfileId = null;
+    let pendingConfirmAction = null;
 
     // Filter & UI State
     let dashboardPeriod = 'all';
@@ -784,11 +796,18 @@
     }
 
     function clearBrandAsset(key) {
-      appState.branding[key] = '';
-      saveState();
-      renderAllBrandSlots();
-      showToast('Reverted to default brand asset.', 'info');
-      if (currentUser) renderApp();
+      openConfirmModal({
+        title: 'Reset Brand Image',
+        message: 'Are you sure you want to remove this custom image and revert to the default brand asset?',
+        confirmText: 'Yes, Reset',
+        onConfirm: () => {
+          appState.branding[key] = '';
+          saveState();
+          renderAllBrandSlots();
+          showToast('Reverted to default brand asset.', 'info');
+          if (currentUser) renderApp();
+        }
+      });
     }
 
     // ==================== TOAST & MODAL HELPERS ====================
@@ -822,30 +841,28 @@
       document.getElementById('universal-modal').classList.add('hidden');
     }
 
-    let pendingDeleteConfirmAction = null;
-
-    function openConfirmDeleteModal(title, message, onConfirmFn) {
-      pendingDeleteConfirmAction = typeof onConfirmFn === 'function' ? onConfirmFn : null;
+    function openConfirmModal({ title = 'Confirm Delete', message = 'Are you sure you want to delete this item?', confirmText = 'Yes, Delete', onConfirm }) {
+      pendingConfirmAction = onConfirm;
       openModal(`
         <div class="px-6 py-4 bg-rose-700 text-white flex items-center justify-between">
-          <h3 class="text-base font-extrabold">${escapeHtml(title || 'Confirm Deletion')}</h3>
+          <h3 class="text-base font-extrabold">${escapeHtml(title)}</h3>
           <button type="button" onclick="closeModal()" class="text-white/70 hover:text-white text-xl cursor-pointer">&times;</button>
         </div>
         <div class="p-6 space-y-4 text-xs">
-          <p class="text-slate-700 text-sm font-semibold leading-relaxed">${escapeHtml(message || 'Are you sure you want to delete this item? This action cannot be undone.')}</p>
+          <p class="text-slate-700 leading-relaxed font-medium">${message}</p>
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-bold text-slate-700 hover:bg-slate-50 cursor-pointer">Cancel</button>
-            <button type="button" onclick="executePendingDeleteConfirm()" class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-xs cursor-pointer">Yes, Delete</button>
+            <button type="button" onclick="executePendingConfirmAction()" class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer">${escapeHtml(confirmText)}</button>
           </div>
         </div>
       `, 'max-w-md');
     }
 
-    function executePendingDeleteConfirm() {
-      const fn = pendingDeleteConfirmAction;
-      pendingDeleteConfirmAction = null;
+    function executePendingConfirmAction() {
+      const fn = pendingConfirmAction;
+      pendingConfirmAction = null;
       closeModal();
-      if (fn) fn();
+      if (typeof fn === 'function') fn();
     }
 
     // ==================== AUTHENTICATION ====================
@@ -1516,7 +1533,7 @@
         if (studentOnlyPending && getStudentRemainingCredit(stu) <= 0) return false;
         if (studentSearchQuery.trim()) {
           const q = studentSearchQuery.toLowerCase();
-          const hay = `${stu.studentCode} ${stu.nameEnglish} ${stu.nameMyanmar} ${stu.nrc} ${stu.phone}`.toLowerCase();
+          const hay = `${stu.studentCode} ${stu.nameEnglish} ${stu.nameMyanmar} ${stu.nrc} ${stu.phone} ${stu.referralSource || ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -1699,8 +1716,8 @@
               <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Gender / Age</span><span class="font-bold text-slate-800">${escapeHtml(stu.gender || '—')} (${calculateAge(stu.dob)} yrs)</span></div>
               <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Phone</span><span class="font-bold text-slate-800">${escapeHtml(stu.phone || '—')}</span></div>
               <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Education</span><span class="font-bold text-slate-800">${escapeHtml(stu.education || '—')}</span></div>
-              <div><span class="text-slate-400 block text-[10px] font-bold uppercase">How Did You Know Us?</span><span class="font-bold text-indigo-700">${escapeHtml(stu.referralSource || '—')}${stu.referralNote ? ` (${escapeHtml(stu.referralNote)})` : ''}</span></div>
               <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Guardian &amp; Contact</span><span class="font-bold text-slate-800">${escapeHtml(stu.guardianName || '—')} (${escapeHtml(stu.guardianPhone || '—')})</span></div>
+              <div><span class="text-slate-400 block text-[10px] font-bold uppercase">How Did You Know Us</span><span class="font-bold text-indigo-700">${escapeHtml(stu.referralSource || '—')}</span></div>
               <div class="col-span-2"><span class="text-slate-400 block text-[10px] font-bold uppercase">Address</span><span class="font-semibold text-slate-700">${escapeHtml(stu.address || '—')}</span></div>
             </div>
 
@@ -1853,26 +1870,17 @@
             </div>
           </div>
 
-          <div>
-            <label class="block font-bold text-slate-600 mb-1">Residential Address</label>
-            <input type="text" id="reg-stu-address" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="block font-bold text-slate-600 mb-1">How Did You Know Us? *</label>
-              <select id="reg-stu-referral" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
-                <option value="TikTok">TikTok</option>
-                <option value="Facebook">Facebook</option>
-                <option value="YouTube">YouTube</option>
-                <option value="Friends">Friends</option>
-                <option value="Alumni">Alumni</option>
-                <option value="Other">Other</option>
-              </select>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="sm:col-span-2">
+              <label class="block font-bold text-slate-600 mb-1">Residential Address</label>
+              <input type="text" id="reg-stu-address" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
             </div>
             <div>
-              <label class="block font-bold text-slate-600 mb-1">Referral Details (Optional)</label>
-              <input type="text" id="reg-stu-referral-note" placeholder="e.g. Friend's name or other source..." class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+              <label class="block font-bold text-slate-600 mb-1">How Did You Know Us?</label>
+              <select id="reg-stu-referral" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                <option value="">-- Select Source --</option>
+                ${REFERRAL_SOURCES.map(src => `<option value="${escapeHtml(src)}">${escapeHtml(src)}</option>`).join('')}
+              </select>
             </div>
           </div>
 
@@ -1968,8 +1976,7 @@
         guardianName: document.getElementById('reg-stu-guardian').value.trim(),
         guardianPhone: document.getElementById('reg-stu-gphone').value.trim(),
         address: document.getElementById('reg-stu-address').value.trim(),
-        referralSource: document.getElementById('reg-stu-referral').value,
-        referralNote: document.getElementById('reg-stu-referral-note').value.trim(),
+        referralSource: document.getElementById('reg-stu-referral')?.value || '',
         courseFee: Number(document.getElementById('reg-stu-fee').value) || 0,
         discount: Number(document.getElementById('reg-stu-discount').value) || 0,
         discountType: document.getElementById('reg-stu-discount-type').value.trim(),
@@ -2096,23 +2103,17 @@
             </div>
           </div>
 
-          <div>
-            <label class="block font-bold text-slate-600 mb-1">Residential Address</label>
-            <input type="text" id="edit-stu-address" value="${escapeHtml(stu.address)}" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="block font-bold text-slate-600 mb-1">How Did You Know Us?</label>
-              <select id="edit-stu-referral" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
-                ${['TikTok', 'Facebook', 'YouTube', 'Friends', 'Alumni', 'Other'].map(opt => `
-                  <option value="${opt}" ${(stu.referralSource || 'Facebook') === opt ? 'selected' : ''}>${opt}</option>
-                `).join('')}
-              </select>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="sm:col-span-2">
+              <label class="block font-bold text-slate-600 mb-1">Residential Address</label>
+              <input type="text" id="edit-stu-address" value="${escapeHtml(stu.address)}" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
             </div>
             <div>
-              <label class="block font-bold text-slate-600 mb-1">Referral Details (Optional)</label>
-              <input type="text" id="edit-stu-referral-note" value="${escapeHtml(stu.referralNote || '')}" placeholder="e.g. Friend's name or other source..." class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+              <label class="block font-bold text-slate-600 mb-1">How Did You Know Us?</label>
+              <select id="edit-stu-referral" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                <option value="">-- Select Source --</option>
+                ${REFERRAL_SOURCES.map(src => `<option value="${escapeHtml(src)}" ${(stu.referralSource || '').toLowerCase() === src.toLowerCase() ? 'selected' : ''}>${escapeHtml(src)}</option>`).join('')}
+              </select>
             </div>
           </div>
 
@@ -2165,8 +2166,7 @@
       stu.guardianName = document.getElementById('edit-stu-guardian').value.trim();
       stu.guardianPhone = document.getElementById('edit-stu-gphone').value.trim();
       stu.address = document.getElementById('edit-stu-address').value.trim();
-      stu.referralSource = document.getElementById('edit-stu-referral').value;
-      stu.referralNote = document.getElementById('edit-stu-referral-note').value.trim();
+      stu.referralSource = document.getElementById('edit-stu-referral')?.value || '';
       stu.courseFee = Number(document.getElementById('edit-stu-fee').value) || 0;
       stu.discount = Number(document.getElementById('edit-stu-discount').value) || 0;
       stu.discountType = document.getElementById('edit-stu-discount-type').value.trim();
@@ -2293,7 +2293,7 @@
                   <div class="flex items-center gap-1.5 text-[11px] shrink-0">
                     <button onclick="openAddBatchModal('${cls.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">+ Batch</button>
                     <button onclick="openEditClassModal('${cls.id}')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-bold cursor-pointer">Edit</button>
-                    ${currentUser.role === 'admin' ? `<button onclick="deleteClassItem('${cls.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold cursor-pointer">Del</button>` : ''}
+                    ${currentUser.role === 'admin' ? `<button onclick="openDeleteClassModal('${cls.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold cursor-pointer">Del</button>` : ''}
                   </div>
                 </div>
 
@@ -2319,7 +2319,7 @@
                         <div class="flex items-center gap-1 text-[10px] shrink-0" onclick="event.stopPropagation()">
                           <button onclick="openBatchStudentList('${cls.id}', '${b.id}')" title="View Batch Students" class="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 font-bold text-[#031862] cursor-pointer">Roster</button>
                           <button onclick="openEditBatchModal('${cls.id}', '${b.id}')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer">Edit</button>
-                          ${currentUser.role === 'admin' ? `<button onclick="deleteBatchItem('${cls.id}', '${b.id}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold cursor-pointer">Del</button>` : ''}
+                          ${currentUser.role === 'admin' ? `<button onclick="openDeleteBatchModal('${cls.id}', '${b.id}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold cursor-pointer">Del</button>` : ''}
                         </div>
                       </div>
                     `;
@@ -2444,20 +2444,21 @@
       renderApp();
     }
 
-    function deleteClassItem(classId) {
+    function openDeleteClassModal(classId) {
       const cls = appState.classes.find(c => c.id === classId);
       if (!cls) return;
-      openConfirmDeleteModal(
-        'Delete Course / Class',
-        `Are you sure you want to delete "${cls.code} — ${cls.name}"? All batch configurations inside this course will also be removed.`,
-        () => {
+      openConfirmModal({
+        title: 'Delete Course / Class',
+        message: `Are you sure you want to delete course <strong>${escapeHtml(cls.code)} — ${escapeHtml(cls.name)}</strong>? All batches configured under this course will also be removed.`,
+        confirmText: 'Yes, Delete Course',
+        onConfirm: () => {
           appState.classes = appState.classes.filter(c => c.id !== classId);
           addAuditLog('Deleted Course', `${cls.code} — ${cls.name}`);
           saveState();
           showToast('Course removed.', 'info');
           renderApp();
         }
-      );
+      });
     }
 
     function openAddBatchModal(classId) {
@@ -2581,21 +2582,22 @@
       renderApp();
     }
 
-    function deleteBatchItem(classId, batchId) {
+    function openDeleteBatchModal(classId, batchId) {
       const cls = appState.classes.find(c => c.id === classId);
-      if (!cls) return;
-      const b = (cls.batches || []).find(x => x.id === batchId);
-      openConfirmDeleteModal(
-        'Delete Batch',
-        `Are you sure you want to delete "${b ? b.name : 'this batch'}" from ${cls.code}?`,
-        () => {
+      const b = cls ? cls.batches.find(x => x.id === batchId) : null;
+      if (!cls || !b) return;
+      openConfirmModal({
+        title: 'Delete Batch',
+        message: `Are you sure you want to delete batch <strong>${escapeHtml(cls.code)} — ${escapeHtml(b.name)}</strong>?`,
+        confirmText: 'Yes, Delete Batch',
+        onConfirm: () => {
           cls.batches = cls.batches.filter(x => x.id !== batchId);
-          addAuditLog('Deleted Batch', `${cls.code} — ${b ? b.name : batchId}`);
+          addAuditLog('Deleted Batch', `${cls.code} — ${b.name}`);
           saveState();
           showToast('Batch deleted.', 'info');
           renderApp();
         }
-      );
+      });
     }
 
     // ==================== 4. INVOICE MAKER & 2-UP VERTICAL A4 RECEIPTS ====================
@@ -3318,7 +3320,7 @@
                           ? `<button onclick="reprintExistingReceipt('${row.id}', false)" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-[11px] cursor-pointer">Print</button>`
                           : `<button onclick="printOtherIncomeReceipt('${row.id}', false)" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-[11px] cursor-pointer">Print</button>`}
                         <button onclick="openEditRevenueModal('${row.kind}', '${row.id}')" class="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-bold text-[11px] cursor-pointer">Edit</button>
-                        ${currentUser.role === 'admin' ? `<button onclick="deleteRevenueEntry('${row.kind}', '${row.id}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] cursor-pointer">Delete</button>` : ''}
+                        ${currentUser.role === 'admin' ? `<button onclick="openDeleteRevenueModal('${row.kind}', '${row.id}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] cursor-pointer">Delete</button>` : ''}
                       </td>
                     </tr>
                   `).join('') : `<tr><td colspan="7" class="py-10 text-center text-slate-400">No revenue entries found in this period.</td></tr>`}
@@ -3454,26 +3456,28 @@
       renderApp();
     }
 
-    function deleteRevenueEntry(kind, id) {
-      const target = kind === 'tuition'
+    function openDeleteRevenueModal(kind, id) {
+      const item = kind === 'tuition'
         ? appState.payments.find(p => p.id === id)
         : appState.otherIncome.find(o => o.id === id);
-      const label = target ? (target.invoiceNo || target.receiptNo || id) : id;
-      openConfirmDeleteModal(
-        'Delete Revenue Entry',
-        `Are you sure you want to delete receipt "${label}" (${target ? formatMMK(target.amount) : ''})? This will affect revenue totals and student balances.`,
-        () => {
+      if (!item) return;
+      const code = kind === 'tuition' ? item.invoiceNo : item.receiptNo;
+      openConfirmModal({
+        title: 'Delete Revenue Receipt',
+        message: `Are you sure you want to delete receipt <strong>${escapeHtml(code)}</strong> (${formatMMK(item.amount)})? This will also recalculate student balance and revenue totals.`,
+        confirmText: 'Yes, Delete Receipt',
+        onConfirm: () => {
           if (kind === 'tuition') {
             appState.payments = appState.payments.filter(p => p.id !== id);
           } else {
             appState.otherIncome = appState.otherIncome.filter(o => o.id !== id);
           }
-          addAuditLog('Deleted Revenue Entry', `${kind} (${label})`);
+          addAuditLog('Deleted Revenue Entry', `${code} (${formatMMK(item.amount)})`);
           saveState();
           showToast('Revenue entry deleted.', 'info');
           renderApp();
         }
-      );
+      });
     }
 
     // ==================== 6. INVENTORY & STOCK ====================
@@ -3928,9 +3932,8 @@
                 }).join('')}
               </select>
             </div>
-            <div class="flex items-center gap-3">
-              <span class="text-sm font-extrabold text-rose-700">Total: ${formatMMK(totalExp)}</span>
-              <button onclick="openRecordExpenseModal()" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer">+ Record Expense</button>
+            <div class="text-sm font-extrabold text-rose-700">
+              Filtered Expenses: ${formatMMK(totalExp)}
             </div>
           </div>
 
@@ -3954,16 +3957,16 @@
                       <tr>
                         <td class="py-3 px-4 whitespace-nowrap">${escapeHtml(e.date)}</td>
                         <td class="py-3 px-4">${renderColorBadge(e.category, catColor)}</td>
-                        <td class="py-3 px-4 font-bold text-slate-800">${escapeHtml(e.description)}</td>
+                        <td class="py-3 px-4 font-bold text-slate-900">${escapeHtml(e.description)}</td>
                         <td class="py-3 px-4">${escapeHtml(e.method)}</td>
                         <td class="py-3 px-4 text-right font-extrabold text-rose-700 whitespace-nowrap">${formatMMK(e.amount)}</td>
                         <td class="py-3 px-4 text-right whitespace-nowrap space-x-1">
                           <button onclick="openEditExpenseModal('${e.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-[11px] cursor-pointer">Edit</button>
-                          <button onclick="deleteExpenseEntry('${e.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] cursor-pointer">Delete</button>
+                          <button onclick="openDeleteExpenseModal('${e.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] cursor-pointer">Delete</button>
                         </td>
                       </tr>
                     `;
-                  }).join('') : `<tr><td colspan="6" class="py-10 text-center text-slate-400">No expenses recorded in this period.</td></tr>`}
+                  }).join('') : `<tr><td colspan="6" class="py-10 text-center text-slate-400">No expenses recorded in this range.</td></tr>`}
                 </tbody>
               </table>
             </div>
@@ -3978,7 +3981,7 @@
           <h3 class="text-base font-extrabold">Record Operational Expense</h3>
           <button onclick="closeModal()" class="text-white/70 hover:text-white text-xl cursor-pointer">&times;</button>
         </div>
-        <form onsubmit="saveNewExpenseEntry(event)" class="p-6 space-y-4 text-xs">
+        <form onsubmit="saveNewExpense(event)" class="p-6 space-y-4 text-xs">
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block font-bold text-slate-600 mb-1">Date *</label>
@@ -3995,17 +3998,17 @@
             </div>
           </div>
           <div>
-            <label class="block font-bold text-slate-600 mb-1">Expense Description *</label>
+            <label class="block font-bold text-slate-600 mb-1">Description *</label>
             <input type="text" id="new-exp-desc" required placeholder="e.g. Monthly Campus Electricity Bill" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold" />
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block font-bold text-slate-600 mb-1">Amount (MMK) *</label>
-              <input type="number" id="new-exp-amt" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-extrabold text-rose-700" />
+              <input type="number" id="new-exp-amt" required placeholder="100000" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-extrabold text-rose-700" />
             </div>
             <div>
               <label class="block font-bold text-slate-600 mb-1">Payment Method</label>
-              <select id="new-exp-method" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+              <select id="new-exp-method" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
                 ${(appState.paymentMethods || []).map(m => {
                   const mName = typeof m === 'string' ? m : m.name;
                   return `<option value="${escapeHtml(mName)}">${escapeHtml(mName)}</option>`;
@@ -4015,13 +4018,13 @@
           </div>
           <div class="flex justify-end gap-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Cancel</button>
-            <button type="submit" class="px-5 py-2 rounded-xl bg-rose-600 text-white font-bold cursor-pointer">Save Expense</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-rose-700 text-white font-bold cursor-pointer">Save Expense</button>
           </div>
         </form>
       `, 'max-w-md');
     }
 
-    function saveNewExpenseEntry(e) {
+    function saveNewExpense(e) {
       e.preventDefault();
       appState.expenses.unshift({
         id: 'exp-' + Date.now(),
@@ -4032,7 +4035,7 @@
         method: document.getElementById('new-exp-method').value,
         recordedBy: currentUser ? currentUser.name : 'Admin'
       });
-      addAuditLog('Recorded Expense', `${document.getElementById('new-exp-desc').value.trim()}`);
+      addAuditLog('Recorded Expense', `${document.getElementById('new-exp-desc').value.trim()} (${formatMMK(document.getElementById('new-exp-amt').value)})`);
       saveState();
       closeModal();
       showToast('Expense recorded!');
@@ -4040,45 +4043,653 @@
     }
 
     function openEditExpenseModal(expId) {
-      const eItem = appState.expenses.find(x => x.id === expId);
-      if (!eItem) return;
+      const exp = appState.expenses.find(x => x.id === expId);
+      if (!exp) return;
       openModal(`
         <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
           <h3 class="text-base font-extrabold">Edit Expense Entry</h3>
           <button onclick="closeModal()" class="text-white/70 hover:text-white text-xl cursor-pointer">&times;</button>
         </div>
-        <form onsubmit="saveEditedExpenseEntry(event, '${eItem.id}')" class="p-6 space-y-4 text-xs">
+        <form onsubmit="saveEditedExpense(event, '${exp.id}')" class="p-6 space-y-4 text-xs">
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block font-bold text-slate-600 mb-1">Date</label>
-              <input type="date" id="ed-exp-date" value="${escapeHtml(eItem.date)}" required class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+              <input type="date" id="ed-exp-date" value="${escapeHtml(exp.date)}" required class="w-full px-3 py-2 rounded-xl border border-slate-300" />
             </div>
             <div>
               <label class="block font-bold text-slate-600 mb-1">Category</label>
               <select id="ed-exp-cat" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
                 ${(appState.expenseCategories || []).map(c => {
                   const cName = typeof c === 'string' ? c : c.name;
-                  return `<option value="${escapeHtml(cName)}" ${eItem.category === cName ? 'selected' : ''}>${escapeHtml(cName)}</option>`;
+                  return `<option value="${escapeHtml(cName)}" ${exp.category === cName ? 'selected' : ''}>${escapeHtml(cName)}</option>`;
                 }).join('')}
               </select>
             </div>
           </div>
           <div>
             <label class="block font-bold text-slate-600 mb-1">Description</label>
-            <input type="text" id="ed-exp-desc" value="${escapeHtml(eItem.description)}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold" />
+            <input type="text" id="ed-exp-desc" value="${escapeHtml(exp.description)}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold" />
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block font-bold text-slate-600 mb-1">Amount (MMK)</label>
-              <input type="number" id="ed-exp-amt" value="${Number(eItem.amount) || 0}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold" />
+              <input type="number" id="ed-exp-amt" value="${Number(exp.amount) || 0}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold" />
             </div>
             <div>
               <label class="block font-bold text-slate-600 mb-1">Method</label>
-              <select id="ed-exp-method" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+              <select id="ed-exp-method" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
                 ${(appState.paymentMethods || []).map(m => {
                   const mName = typeof m === 'string' ? m : m.name;
-                  return `<option value="${escapeHtml(mName)}" ${eItem.method === mName ? 'selected' : ''}>${escapeHtml(mName)}</option>`;
+                  return `<option value="${escapeHtml(mName)}" ${exp.method === mName ? 'selected' : ''}>${escapeHtml(mName)}</option>`;
                 }).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Cancel</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">Save Expense</button>
+          </div>
+        </form>
+      `, 'max-w-md');
+    }
+
+    function saveEditedExpense(e, expId) {
+      e.preventDefault();
+      const exp = appState.expenses.find(x => x.id === expId);
+      if (!exp) return;
+      exp.date = document.getElementById('ed-exp-date').value;
+      exp.category = document.getElementById('ed-exp-cat').value;
+      exp.description = document.getElementById('ed-exp-desc').value.trim();
+      exp.amount = Number(document.getElementById('ed-exp-amt').value) || 0;
+      exp.method = document.getElementById('ed-exp-method').value;
+      saveState();
+      closeModal();
+      showToast('Expense updated!');
+      renderApp();
+    }
+
+    function openDeleteExpenseModal(expId) {
+      const exp = appState.expenses.find(x => x.id === expId);
+      if (!exp) return;
+      openConfirmModal({
+        title: 'Delete Operational Expense',
+        message: `Are you sure you want to delete this expense entry: <strong>${escapeHtml(exp.description)}</strong> (${formatMMK(exp.amount)} on ${escapeHtml(exp.date)})?`,
+        confirmText: 'Yes, Delete Expense',
+        onConfirm: () => {
+          appState.expenses = appState.expenses.filter(x => x.id !== expId);
+          addAuditLog('Deleted Expense', `${exp.description} (${formatMMK(exp.amount)})`);
+          saveState();
+          showToast('Expense deleted.', 'info');
+          renderApp();
+        }
+      });
+    }
+
+    // ==================== 8. PROFIT & LOSS STATEMENT (COLOR-CODED BY COURSE & EXPENSE CATEGORY) ====================
+    function buildPnLReportHtml() {
+      const tuitionInRange = appState.payments.filter(p => isDateInRange(p.date, pnlPeriod, pnlStart, pnlEnd));
+      const otherInRange = appState.otherIncome.filter(o => isDateInRange(o.date, pnlPeriod, pnlStart, pnlEnd));
+      const expensesInRange = appState.expenses.filter(e => isDateInRange(e.date, pnlPeriod, pnlStart, pnlEnd));
+
+      const courseRows = appState.classes.map(cls => {
+        const stuIds = new Set(appState.students.filter(s => s.classId === cls.id).map(s => s.id));
+        const amt = tuitionInRange
+          .filter(p => stuIds.has(p.studentId))
+          .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+        return { code: cls.code, name: cls.name, color: cls.color || '#1e3a8a', amount: amt };
+      });
+
+      const knownStuIds = new Set(appState.students.map(s => s.id));
+      const unassignedTuition = tuitionInRange
+        .filter(p => !knownStuIds.has(p.studentId))
+        .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+
+      const otherCatMap = {};
+      otherInRange.forEach(o => {
+        otherCatMap[o.category] = (otherCatMap[o.category] || 0) + (Number(o.amount) || 0);
+      });
+
+      const totalTuitionRev = courseRows.reduce((s, r) => s + r.amount, 0) + unassignedTuition;
+      const totalOtherRev = Object.values(otherCatMap).reduce((s, v) => s + v, 0);
+      const totalGrossRevenue = totalTuitionRev + totalOtherRev;
+
+      const expCatMap = {};
+      expensesInRange.forEach(e => {
+        expCatMap[e.category] = (expCatMap[e.category] || 0) + (Number(e.amount) || 0);
+      });
+      const totalExpenses = Object.values(expCatMap).reduce((s, v) => s + v, 0);
+      const netProfit = totalGrossRevenue - totalExpenses;
+
+      const periodLabel = pnlPeriod === 'custom'
+        ? `${pnlStart} to ${pnlEnd}`
+        : pnlPeriod.replace('_', ' ').toUpperCase();
+
+      return `
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-5 text-xs">
+          <!-- Header -->
+          <div class="flex items-center justify-between border-b-2 border-[#031862] pb-4">
+            <div class="flex items-center gap-3">
+              ${renderBrandLogoMark('#031862', 'w-12 h-13')}
+              <div>
+                ${renderBrandWordmark('md', 'light')}
+                <div class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(INSTITUTE_BRANDING.address)}</div>
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="text-base font-extrabold text-[#031862] uppercase">Profit &amp; Loss Statement</div>
+              <div class="text-xs font-bold text-slate-600">Period: ${escapeHtml(periodLabel)}</div>
+              <div class="text-[10px] text-slate-400">Generated: ${getTodayDate()}</div>
+            </div>
+          </div>
+
+          <!-- 1. REVENUE SECTION -->
+          <div class="space-y-2">
+            <div class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 font-extrabold text-emerald-900 uppercase tracking-wider">
+              1. Operating Revenue (Tuition &amp; Other Income)
+            </div>
+            <table class="w-full text-left border-collapse">
+              <tbody class="divide-y divide-slate-100">
+                ${courseRows.map(r => `
+                  <tr>
+                    <td class="py-2.5 px-3 flex items-center gap-2">
+                      <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${r.color};"></span>
+                      ${renderColorBadge(r.code, r.color)}
+                      <span class="font-bold text-slate-800">${escapeHtml(r.name)} — Tuition Revenue</span>
+                    </td>
+                    <td class="py-2.5 px-3 text-right font-extrabold text-slate-900">${formatMMK(r.amount)}</td>
+                  </tr>
+                `).join('')}
+                ${unassignedTuition > 0 ? `
+                  <tr>
+                    <td class="py-2.5 px-3 font-semibold text-slate-600">Archived / Unassigned Student Tuition</td>
+                    <td class="py-2.5 px-3 text-right font-bold">${formatMMK(unassignedTuition)}</td>
+                  </tr>
+                ` : ''}
+                ${Object.keys(otherCatMap).map(cat => {
+                  const cColor = getCategoryColorFromList(appState.incomeCategories, cat, '#0f766e');
+                  return `
+                    <tr>
+                      <td class="py-2.5 px-3 flex items-center gap-2">
+                        <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${cColor};"></span>
+                        ${renderColorBadge(cat, cColor)}
+                        <span class="font-semibold text-slate-700">Other Income</span>
+                      </td>
+                      <td class="py-2.5 px-3 text-right font-bold text-teal-800">${formatMMK(otherCatMap[cat])}</td>
+                    </tr>
+                  `;
+                }).join('')}
+                <tr class="bg-emerald-50/70 font-extrabold text-sm">
+                  <td class="py-3 px-3 text-emerald-950">TOTAL GROSS REVENUE</td>
+                  <td class="py-3 px-3 text-right text-emerald-800">${formatMMK(totalGrossRevenue)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 2. EXPENSES SECTION -->
+          <div class="space-y-2">
+            <div class="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 font-extrabold text-rose-900 uppercase tracking-wider">
+              2. Operational Expenses by Category
+            </div>
+            <table class="w-full text-left border-collapse">
+              <tbody class="divide-y divide-slate-100">
+                ${Object.keys(expCatMap).length ? Object.keys(expCatMap).map(cat => {
+                  const cColor = getCategoryColorFromList(appState.expenseCategories, cat, '#be123c');
+                  return `
+                    <tr>
+                      <td class="py-2.5 px-3 flex items-center gap-2">
+                        <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${cColor};"></span>
+                        ${renderColorBadge(cat, cColor)}
+                      </td>
+                      <td class="py-2.5 px-3 text-right font-bold text-rose-800">${formatMMK(expCatMap[cat])}</td>
+                    </tr>
+                  `;
+                }).join('') : `<tr><td colspan="2" class="py-3 px-3 text-slate-400">No expenses recorded in this period.</td></tr>`}
+                <tr class="bg-rose-50/70 font-extrabold text-sm">
+                  <td class="py-3 px-3 text-rose-950">TOTAL OPERATIONAL EXPENSES</td>
+                  <td class="py-3 px-3 text-right text-rose-800">${formatMMK(totalExpenses)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 3. NET PROFIT SUMMARY -->
+          <div class="p-4 rounded-2xl ${netProfit >= 0 ? 'bg-[#031862] text-white' : 'bg-rose-900 text-white'} flex items-center justify-between">
+            <div>
+              <div class="text-[10px] font-extrabold uppercase tracking-wider opacity-80">Net Operating Surplus / (Deficit)</div>
+              <div class="text-xs opacity-90 mt-0.5">Total Gross Revenue minus Total Operational Expenses</div>
+            </div>
+            <div class="text-xl font-extrabold text-amber-300">${formatMMK(netProfit)}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPnLView(container) {
+      container.innerHTML = `
+        <div class="space-y-5 max-w-4xl">
+          ${renderTimelinePresetBar('pnl', pnlPeriod, pnlStart, pnlEnd)}
+          ${buildPnLReportHtml()}
+        </div>
+      `;
+    }
+
+    function printPnLReport(asPDF = false) {
+      triggerA4PrintOrPdf(buildPnLReportHtml(), `SKILLAid_Profit_And_Loss_${getTodayDate()}.pdf`, asPDF);
+    }
+
+    // ==================== 9. STAFF, SETTINGS, BRANDING & AUDIT LOGS ====================
+    function renderStaffAuditView(container) {
+      const b = appState.branding || {};
+      const customCfg = localStorage.getItem(CUSTOM_FIREBASE_CFG_KEY) || '';
+
+      container.innerHTML = `
+        <div class="space-y-6">
+          <!-- Brand Wordmark & Logo Customization -->
+          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900">Institute Branding (Crest Logo + Light &amp; Dark Wordmarks)</h3>
+              <p class="text-xs text-slate-500">Upload a white/gold wordmark for dark sidebar/login backgrounds, and a dark navy wordmark for white A4 receipts &amp; reports.</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+              <!-- Crest Logo -->
+              <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3">
+                <div class="font-extrabold text-slate-800">1. Crest / Shield Logo (Also Browser Tab Icon)</div>
+                <div class="h-16 flex items-center justify-center bg-white rounded-xl border border-slate-200 p-2">
+                  ${renderBrandLogoMark('#031862', 'w-11 h-12')}
+                </div>
+                <div class="flex items-center gap-2">
+                  <label class="px-3 py-1.5 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">
+                    Upload Logo
+                    <input type="file" accept="image/*" onchange="handleUploadBrandAsset(event, 'logoDataUrl')" class="hidden" />
+                  </label>
+                  ${b.logoDataUrl ? `<button type="button" onclick="clearBrandAsset('logoDataUrl')" class="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 font-bold cursor-pointer">Reset Default</button>` : ''}
+                </div>
+              </div>
+
+              <!-- Dark Background Wordmark -->
+              <div class="p-4 rounded-2xl border border-slate-200 bg-[#031862] text-white space-y-3">
+                <div class="font-extrabold text-amber-300">2. Wordmark for Dark Background (Sidebar/Login)</div>
+                <div class="h-16 flex items-center justify-center bg-[#021147] rounded-xl border border-white/15 p-2">
+                  ${renderBrandWordmark('md', 'dark')}
+                </div>
+                <div class="flex items-center gap-2">
+                  <label class="px-3 py-1.5 rounded-xl bg-amber-400 text-[#031862] font-extrabold cursor-pointer">
+                    Upload Light Text
+                    <input type="file" accept="image/*" onchange="handleUploadBrandAsset(event, 'wordmarkDarkDataUrl')" class="hidden" />
+                  </label>
+                  ${b.wordmarkDarkDataUrl ? `<button type="button" onclick="clearBrandAsset('wordmarkDarkDataUrl')" class="px-2.5 py-1.5 rounded-xl bg-white/15 text-white font-bold cursor-pointer">Reset</button>` : ''}
+                </div>
+              </div>
+
+              <!-- Light Background Wordmark -->
+              <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3">
+                <div class="font-extrabold text-slate-800">3. Wordmark for Light Background (A4 Receipts)</div>
+                <div class="h-16 flex items-center justify-center bg-white rounded-xl border border-slate-200 p-2">
+                  ${renderBrandWordmark('md', 'light')}
+                </div>
+                <div class="flex items-center gap-2">
+                  <label class="px-3 py-1.5 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">
+                    Upload Dark Text
+                    <input type="file" accept="image/*" onchange="handleUploadBrandAsset(event, 'wordmarkLightDataUrl')" class="hidden" />
+                  </label>
+                  ${b.wordmarkLightDataUrl ? `<button type="button" onclick="clearBrandAsset('wordmarkLightDataUrl')" class="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 font-bold cursor-pointer">Reset</button>` : ''}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Color-Coded Categories & Payment Methods Manager -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            ${renderCategoryManagerCard('Payment Methods', 'paymentMethods')}
+            ${renderCategoryManagerCard('Other Income Categories', 'incomeCategories')}
+            ${renderCategoryManagerCard('Expense Categories', 'expenseCategories')}
+            ${renderCategoryManagerCard('Inventory Categories', 'inventoryCategories')}
+          </div>
+
+          <!-- Staff & Admin User Management -->
+          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4 text-xs">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-base font-extrabold text-slate-900">Staff &amp; Administrator Accounts</h3>
+                <p class="text-slate-500">Manage portal logins and access roles</p>
+              </div>
+              <button onclick="openAddStaffUserModal()" class="px-3.5 py-2 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">+ Add Staff / Admin</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-200 text-[10px] font-extrabold uppercase text-slate-500">
+                    <th class="py-2.5 px-3">Name</th>
+                    <th class="py-2.5 px-3">Username</th>
+                    <th class="py-2.5 px-3">Position</th>
+                    <th class="py-2.5 px-3">Role</th>
+                    <th class="py-2.5 px-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${appState.users.map(u => `
+                    <tr>
+                      <td class="py-2.5 px-3 font-bold">${escapeHtml(u.name)}</td>
+                      <td class="py-2.5 px-3 font-mono">${escapeHtml(u.username)}</td>
+                      <td class="py-2.5 px-3">${escapeHtml(u.position || '—')}</td>
+                      <td class="py-2.5 px-3">
+                        <span class="px-2 py-0.5 rounded-md font-extrabold uppercase text-[10px] ${u.role === 'admin' ? 'bg-indigo-100 text-indigo-800' : 'bg-emerald-100 text-emerald-800'}">${escapeHtml(u.role)}</span>
+                      </td>
+                      <td class="py-2.5 px-3 text-right space-x-1">
+                        <button onclick="openEditStaffUserModal('${u.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-[11px] cursor-pointer">Edit</button>
+                        ${u.id !== currentUser.id ? `<button onclick="openDeleteStaffUserModal('${u.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] cursor-pointer">Delete</button>` : ''}
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Cloud Sync & JSON Backup / Restore -->
+          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4 text-xs">
+            <h3 class="text-base font-extrabold text-slate-900">Cloud Sync &amp; Local JSON Backup</h3>
+            <div class="flex flex-wrap items-center gap-3">
+              <button onclick="exportFullJsonBackup()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">Download Full JSON Backup</button>
+              <label class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold cursor-pointer">
+                Restore from JSON Backup
+                <input type="file" accept=".json" onchange="importFullJsonBackup(event)" class="hidden" />
+              </label>
+            </div>
+            <div class="pt-3 border-t border-slate-100 space-y-2">
+              <label class="block font-bold text-slate-700">Custom Firebase Config JSON (Optional Override — Active Default: Project <span class="font-mono text-indigo-700">zweproject</span>)</label>
+              <textarea id="custom-fb-cfg-input" rows="3" placeholder='Paste {"apiKey":"...","authDomain":"...","projectId":"..."} here if connecting to a different Firebase project'
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-[11px]">${escapeHtml(customCfg)}</textarea>
+              <div class="flex gap-2">
+                <button onclick="saveCustomFirebaseConfig()" class="px-3.5 py-1.5 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">Save &amp; Connect Firebase</button>
+                <button onclick="clearCustomFirebaseConfig()" class="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold cursor-pointer">Use Default Cloud Project</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Audit Logs -->
+          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-3 text-xs">
+            <h3 class="text-base font-extrabold text-slate-900">System Activity &amp; Audit Trail</h3>
+            <div class="max-h-64 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
+              ${appState.auditLogs.map(a => `
+                <div class="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                  <div>
+                    <span class="font-extrabold text-slate-800">${escapeHtml(a.action)}</span>
+                    <span class="text-slate-500 ml-1.5">${escapeHtml(a.details)}</span>
+                  </div>
+                  <div class="text-[11px] text-slate-400 whitespace-nowrap">${escapeHtml(a.user)} &bull; ${escapeHtml(a.timestamp)}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCategoryManagerCard(title, stateKey) {
+      const items = appState[stateKey] || [];
+      return `
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3 text-xs">
+          <h4 class="text-sm font-extrabold text-slate-900">${escapeHtml(title)}</h4>
+          <div class="flex flex-wrap gap-2">
+            ${items.map((item, idx) => {
+              const name = typeof item === 'string' ? item : item.name;
+              const color = typeof item === 'object' && item.color ? item.color : '#1e3a8a';
+              return `
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs font-bold" style="background-color: ${color}14; border-color: ${color}40; color: ${color};">
+                  <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${color};"></span>
+                  <span>${escapeHtml(name)}</span>
+                  <button type="button" onclick="openEditCategoryModal('${stateKey}', ${idx})" title="Edit Name & Color" class="ml-1 text-[10px] underline opacity-75 hover:opacity-100 cursor-pointer">Edit</button>
+                  <button type="button" onclick="openDeleteCategoryModal('${stateKey}', ${idx})" title="Delete" class="ml-0.5 text-rose-600 hover:text-rose-800 font-extrabold cursor-pointer">&times;</button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          <form onsubmit="addCategoryItem(event, '${stateKey}')" class="space-y-2 pt-2 border-t border-slate-100">
+            <div class="flex gap-2">
+              <input type="text" id="new-cat-${stateKey}" required placeholder="New ${escapeHtml(title)} name..." class="flex-1 px-3 py-1.5 rounded-xl border border-slate-300" />
+              <button type="submit" class="px-3.5 py-1.5 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">+ Add</button>
+            </div>
+            ${renderColorSwatchPicker(`new-cat-color-${stateKey}`, '#1e3a8a')}
+          </form>
+        </div>
+      `;
+    }
+
+    function addCategoryItem(e, stateKey) {
+      e.preventDefault();
+      const inp = document.getElementById(`new-cat-${stateKey}`);
+      const colInp = document.getElementById(`new-cat-color-${stateKey}`);
+      const name = inp.value.trim();
+      if (!name) return;
+      appState[stateKey] = appState[stateKey] || [];
+      const exists = appState[stateKey].some(it => (typeof it === 'string' ? it : it.name).toLowerCase() === name.toLowerCase());
+      if (exists) {
+        showToast('An item with that name already exists.', 'error');
+        return;
+      }
+      appState[stateKey].push({ name, color: colInp ? colInp.value : '#1e3a8a' });
+      addAuditLog('Added Category Item', `${stateKey}: ${name}`);
+      saveState();
+      showToast('Item added!');
+      renderApp();
+    }
+
+    function openEditCategoryModal(stateKey, idx) {
+      const item = (appState[stateKey] || [])[idx];
+      if (!item) return;
+      const name = typeof item === 'string' ? item : item.name;
+      const color = typeof item === 'object' && item.color ? item.color : '#1e3a8a';
+      openModal(`
+        <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+          <h3 class="text-base font-extrabold">Edit Category / Method</h3>
+          <button type="button" onclick="closeModal()" class="text-white/70 hover:text-white text-xl cursor-pointer">&times;</button>
+        </div>
+        <form onsubmit="saveEditedCategory(event, '${stateKey}', ${idx})" class="p-6 space-y-4 text-xs">
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">Name *</label>
+            <input type="text" id="edit-cat-name-val" value="${escapeHtml(name)}" required
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-600 mb-1.5">Badge Color *</label>
+            ${renderColorSwatchPicker('edit-cat-swatch-val', color)}
+          </div>
+          <p class="text-[11px] text-slate-500">Renaming will automatically update all existing records assigned to this category.</p>
+          <div class="flex justify-end gap-2 pt-1">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Cancel</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">Save Changes</button>
+          </div>
+        </form>
+      `, 'max-w-sm');
+    }
+
+    function saveEditedCategory(e, stateKey, idx) {
+      e.preventDefault();
+      const list = appState[stateKey] || [];
+      const item = list[idx];
+      if (!item) return;
+
+      const oldName = typeof item === 'string' ? item : item.name;
+      const newName = document.getElementById('edit-cat-name-val').value.trim();
+      const newColor = document.getElementById('edit-cat-swatch-val').value || '#1e3a8a';
+
+      if (!newName) return;
+
+      const duplicate = list.some((it, i) => i !== idx && (typeof it === 'string' ? it : it.name).toLowerCase() === newName.toLowerCase());
+      if (duplicate) {
+        showToast('An item with that name already exists.', 'error');
+        return;
+      }
+
+      list[idx] = { name: newName, color: newColor };
+
+      // Propagate rename across existing records so historical entries keep their category & color badge
+      if (oldName !== newName) {
+        if (stateKey === 'paymentMethods') {
+          (appState.payments || []).forEach(p => { if (p.method === oldName) p.method = newName; });
+          (appState.otherIncome || []).forEach(o => { if (o.method === oldName) o.method = newName; });
+          (appState.expenses || []).forEach(ex => { if (ex.method === oldName) ex.method = newName; });
+          if (revMethodFilter === oldName) revMethodFilter = newName;
+        } else if (stateKey === 'incomeCategories') {
+          (appState.otherIncome || []).forEach(o => { if (o.category === oldName) o.category = newName; });
+        } else if (stateKey === 'expenseCategories') {
+          (appState.expenses || []).forEach(ex => { if (ex.category === oldName) ex.category = newName; });
+          if (expCatFilter === oldName) expCatFilter = newName;
+        } else if (stateKey === 'inventoryCategories') {
+          (appState.inventory || []).forEach(inv => { if (inv.category === oldName) inv.category = newName; });
+        }
+        addAuditLog('Renamed Category Item', `${stateKey}: "${oldName}" → "${newName}"`);
+      } else {
+        addAuditLog('Updated Category Color', `${stateKey}: ${newName}`);
+      }
+
+      saveState();
+      closeModal();
+      showToast('Category updated!');
+      renderApp();
+    }
+
+    function openEditCategoryColorModal(stateKey, idx) {
+      const item = appState[stateKey][idx];
+      if (!item) return;
+      const name = typeof item === 'string' ? item : item.name;
+      const color = typeof item === 'object' && item.color ? item.color : '#1e3a8a';
+      openModal(`
+        <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+          <h3 class="text-base font-extrabold">Choose Color — ${escapeHtml(name)}</h3>
+          <button onclick="closeModal()" class="text-white/70 hover:text-white text-xl cursor-pointer">&times;</button>
+        </div>
+        <div class="p-6 space-y-4 text-xs">
+          ${renderColorSwatchPicker('edit-cat-swatch-val', color)}
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Cancel</button>
+            <button type="button" onclick="saveEditedCategoryColor('${stateKey}', ${idx})" class="px-5 py-2 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">Apply Color</button>
+          </div>
+        </div>
+      `, 'max-w-sm');
+    }
+
+    function saveEditedCategoryColor(stateKey, idx) {
+      const val = document.getElementById('edit-cat-swatch-val').value;
+      const item = appState[stateKey][idx];
+      if (typeof item === 'string') {
+        appState[stateKey][idx] = { name: item, color: val };
+      } else {
+        item.color = val;
+      }
+      saveState();
+      closeModal();
+      showToast('Color updated!');
+      renderApp();
+    }
+
+    function openDeleteCategoryModal(stateKey, idx) {
+      const item = (appState[stateKey] || [])[idx];
+      if (!item) return;
+      const name = typeof item === 'string' ? item : item.name;
+      openConfirmModal({
+        title: 'Delete Category / Method',
+        message: `Are you sure you want to delete <strong>${escapeHtml(name)}</strong>?`,
+        confirmText: 'Yes, Delete',
+        onConfirm: () => {
+          appState[stateKey].splice(idx, 1);
+          addAuditLog('Deleted Category Item', `${stateKey}: ${name}`);
+          saveState();
+          showToast('Removed.', 'info');
+          renderApp();
+        }
+      });
+    }
+
+    function openAddStaffUserModal() {
+      openModal(`
+        <div class="px-6 py-4 bg-[#031862] text-white flex items-center justify-between">
+          <h3 class="text-base font-extrabold">Add Staff / Admin Account</h3>
+          <button onclick="closeModal()" class="text-white/70 hover:text-white text-xl cursor-pointer">&times;</button>
+        </div>
+        <form onsubmit="saveNewStaffUser(event)" class="p-6 space-y-4 text-xs">
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">Full Name *</label>
+            <input type="text" id="new-usr-name" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">Position Title</label>
+            <input type="text" id="new-usr-pos" placeholder="e.g. Academic Coordinator" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="block font-bold text-slate-600 mb-1">Username *</label>
+              <input type="text" id="new-usr-user" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-600 mb-1">Password *</label>
+              <input type="text" id="new-usr-pass" required class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-600 mb-1">Role</label>
+              <select id="new-usr-role" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                <option value="staff">Staff</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Cancel</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">Create Account</button>
+          </div>
+        </form>
+      `, 'max-w-md');
+    }
+
+    function saveNewStaffUser(e) {
+      e.preventDefault();
+      appState.users.push({
+        id: 'u-' + Date.now(),
+        name: document.getElementById('new-usr-name').value.trim(),
+        position: document.getElementById('new-usr-pos').value.trim(),
+        username: document.getElementById('new-usr-user').value.trim(),
+        password: document.getElementById('new-usr-pass').value,
+        role: document.getElementById('new-usr-role').value
+      });
+      saveState();
+      closeModal();
+      showToast('Account created!');
+      renderApp();
+    }
+
+    function openEditStaffUserModal(userId) {
+      const u = appState.users.find(x => x.id === userId);
+      if (!u) return;
+      openModal(`
+        <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+          <h3 class="text-base font-extrabold">Edit Account — ${escapeHtml(u.username)}</h3>
+          <button onclick="closeModal()" class="text-white/70 hover:text-white text-xl cursor-pointer">&times;</button>
+        </div>
+        <form onsubmit="saveEditedStaffUser(event, '${u.id}')" class="p-6 space-y-4 text-xs">
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">Full Name</label>
+            <input type="text" id="ed-usr-name" value="${escapeHtml(u.name)}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">Position</label>
+            <input type="text" id="ed-usr-pos" value="${escapeHtml(u.position || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="block font-bold text-slate-600 mb-1">Username</label>
+              <input type="text" id="ed-usr-user" value="${escapeHtml(u.username)}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-600 mb-1">Password</label>
+              <input type="text" id="ed-usr-pass" value="${escapeHtml(u.password)}" required class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-600 mb-1">Role</label>
+              <select id="ed-usr-role" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                <option value="staff" ${u.role === 'staff' ? 'selected' : ''}>Staff</option>
+                <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option>
               </select>
             </div>
           </div>
@@ -4090,275 +4701,114 @@
       `, 'max-w-md');
     }
 
-    function saveEditedExpenseEntry(e, expId) {
+    function saveEditedStaffUser(e, userId) {
       e.preventDefault();
-      const eItem = appState.expenses.find(x => x.id === expId);
-      if (!eItem) return;
-      eItem.date = document.getElementById('ed-exp-date').value;
-      eItem.category = document.getElementById('ed-exp-cat').value;
-      eItem.description = document.getElementById('ed-exp-desc').value.trim();
-      eItem.amount = Number(document.getElementById('ed-exp-amt').value) || 0;
-      eItem.method = document.getElementById('ed-exp-method').value;
-      addAuditLog('Edited Expense', eItem.description);
+      const u = appState.users.find(x => x.id === userId);
+      if (!u) return;
+      u.name = document.getElementById('ed-usr-name').value.trim();
+      u.position = document.getElementById('ed-usr-pos').value.trim();
+      u.username = document.getElementById('ed-usr-user').value.trim();
+      u.password = document.getElementById('ed-usr-pass').value;
+      u.role = document.getElementById('ed-usr-role').value;
       saveState();
       closeModal();
-      showToast('Expense updated!');
+      showToast('Account updated!');
       renderApp();
     }
 
-    function deleteExpenseEntry(expId) {
-      const exp = appState.expenses.find(e => e.id === expId);
-      openConfirmDeleteModal(
-        'Delete Expense Entry',
-        `Are you sure you want to delete "${exp ? exp.description : 'this expense'}" (${exp ? formatMMK(exp.amount) : ''})?`,
-        () => {
-          appState.expenses = appState.expenses.filter(e => e.id !== expId);
-          addAuditLog('Deleted Expense Entry', exp ? exp.description : expId);
+    function openDeleteStaffUserModal(userId) {
+      const u = appState.users.find(x => x.id === userId);
+      if (!u) return;
+      openConfirmModal({
+        title: 'Delete Staff / Admin Account',
+        message: `Are you sure you want to delete user account <strong>${escapeHtml(u.name)}</strong> (${escapeHtml(u.username)})?`,
+        confirmText: 'Yes, Delete Account',
+        onConfirm: () => {
+          appState.users = appState.users.filter(x => x.id !== userId);
+          addAuditLog('Deleted Staff Account', `${u.name} (${u.username})`);
           saveState();
-          showToast('Expense deleted.', 'info');
+          showToast('User removed.', 'info');
           renderApp();
         }
-      );
-    }
-
-    // ==================== 8. PROFIT & LOSS STATEMENT (COLOR-CODED & CLASS-GROUPED) ====================
-    function buildPnLReportHtml() {
-      const fPayments = appState.payments.filter(p => isDateInRange(p.date, pnlPeriod, pnlStart, pnlEnd));
-      const fOther = appState.otherIncome.filter(o => isDateInRange(o.date, pnlPeriod, pnlStart, pnlEnd));
-      const fExpenses = appState.expenses.filter(e => isDateInRange(e.date, pnlPeriod, pnlStart, pnlEnd));
-
-      const classGroups = appState.classes.map(cls => {
-        const clsStuIds = new Set(appState.students.filter(s => s.classId === cls.id).map(s => s.id));
-        const clsPays = fPayments.filter(p => clsStuIds.has(p.studentId));
-        const total = clsPays.reduce((s, p) => s + (Number(p.amount) || 0), 0);
-        return { cls, count: clsPays.length, total };
-      }).filter(g => g.total > 0 || g.count > 0);
-
-      const otherTotal = fOther.reduce((s, o) => s + (Number(o.amount) || 0), 0);
-      const totalRevenue = fPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0) + otherTotal;
-
-      const expGroups = {};
-      fExpenses.forEach(e => {
-        expGroups[e.category] = (expGroups[e.category] || 0) + (Number(e.amount) || 0);
       });
-      const totalExpenses = fExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
-      const netProfit = totalRevenue - totalExpenses;
-
-      return `
-        <div class="bg-white p-7 rounded-2xl border border-slate-200 space-y-6 text-xs">
-          <div class="flex items-start justify-between border-b-2 border-[#031862] pb-4">
-            <div class="flex items-center gap-3">
-              ${renderBrandLogoMark('#031862', 'w-11 h-12')}
-              <div>
-                ${renderBrandWordmark('md', 'light')}
-                <div class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(INSTITUTE_BRANDING.address)}</div>
-              </div>
-            </div>
-            <div class="text-right">
-              <div class="text-base font-extrabold text-[#031862] uppercase">Profit &amp; Loss Statement</div>
-              <div class="text-[11px] text-slate-500">Period: <strong>${escapeHtml(pnlPeriod.replace('_', ' ').toUpperCase())}</strong></div>
-              <div class="text-[10px] text-slate-400">Generated: ${getTodayDate()}</div>
-            </div>
-          </div>
-
-          <!-- Revenue Grouped by Class Categories -->
-          <div class="space-y-2">
-            <div class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 font-extrabold text-emerald-900 uppercase tracking-wider">
-              1. Operating Revenue (Grouped by Course Class)
-            </div>
-            <table class="w-full text-left border-collapse">
-              <tbody class="divide-y divide-slate-100">
-                ${classGroups.map(g => `
-                  <tr>
-                    <td class="py-2.5 px-3">
-                      ${renderColorBadge(g.cls.code, g.cls.color)}
-                      <span class="font-bold text-slate-900 ml-2">${escapeHtml(g.cls.name)}</span>
-                      <span class="text-slate-400 ml-1">(${g.count} receipts)</span>
-                    </td>
-                    <td class="py-2.5 px-3 text-right font-extrabold text-emerald-700">${formatMMK(g.total)}</td>
-                  </tr>
-                `).join('')}
-                ${otherTotal > 0 ? `
-                  <tr>
-                    <td class="py-2.5 px-3">
-                      ${renderColorBadge('OTHER', '#0f766e')}
-                      <span class="font-bold text-slate-900 ml-2">Workshops &amp; Other Income</span>
-                    </td>
-                    <td class="py-2.5 px-3 text-right font-extrabold text-emerald-700">${formatMMK(otherTotal)}</td>
-                  </tr>
-                ` : ''}
-                <tr class="bg-emerald-50/70 font-extrabold">
-                  <td class="py-2.5 px-3 text-emerald-950">Total Gross Revenue</td>
-                  <td class="py-2.5 px-3 text-right text-emerald-800 text-sm">${formatMMK(totalRevenue)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <!-- Expenses Color-Coded by Category -->
-          <div class="space-y-2">
-            <div class="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 font-extrabold text-rose-900 uppercase tracking-wider">
-              2. Operational Expenses (Color-Coded by Category)
-            </div>
-            <table class="w-full text-left border-collapse">
-              <tbody class="divide-y divide-slate-100">
-                ${Object.keys(expGroups).length ? Object.keys(expGroups).map(cat => {
-                  const cHex = getCategoryColorFromList(appState.expenseCategories, cat, '#be123c');
-                  return `
-                    <tr>
-                      <td class="py-2.5 px-3">${renderColorBadge(cat, cHex)}</td>
-                      <td class="py-2.5 px-3 text-right font-extrabold text-rose-700">${formatMMK(expGroups[cat])}</td>
-                    </tr>
-                  `;
-                }).join('') : `<tr><td colspan="2" class="py-4 text-center text-slate-400">No operating expenses recorded in this period.</td></tr>`}
-                <tr class="bg-rose-50/70 font-extrabold">
-                  <td class="py-2.5 px-3 text-rose-950">Total Operating Expenses</td>
-                  <td class="py-2.5 px-3 text-right text-rose-800 text-sm">${formatMMK(totalExpenses)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <!-- Net Surplus / Deficit -->
-          <div class="p-4 rounded-2xl border-2 flex items-center justify-between ${netProfit >= 0 ? 'bg-emerald-50 border-emerald-500 text-emerald-950' : 'bg-rose-50 border-rose-500 text-rose-950'}">
-            <span class="text-sm font-extrabold uppercase tracking-wider">Net Operating ${netProfit >= 0 ? 'Profit (Surplus)' : 'Loss (Deficit)'}</span>
-            <span class="text-lg font-extrabold">${formatMMK(netProfit)}</span>
-          </div>
-        </div>
-      `;
     }
 
-    function renderPnLView(container) {
-      container.innerHTML = `
-        <div class="space-y-5">
-          ${renderTimelinePresetBar('pnl', pnlPeriod, pnlStart, pnlEnd)}
-          ${buildPnLReportHtml()}
-        </div>
-      `;
+    function exportFullJsonBackup() {
+      const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `SKILLAid_ERP_Backup_${getTodayDate()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Full JSON backup downloaded!');
     }
 
-    function printPnLReport(asPDF = false) {
-      triggerA4PrintOrPdf(buildPnLReportHtml(), `SKILLAid_PnL_${getTodayDate()}.pdf`, asPDF);
-    }
-
-    // ==================== 9. PRINT & PDF HELPERS (A4 ROSTER, SINGLE PROFILE, 2-UP INVOICES) ====================
-    function triggerA4PrintOrPdf(htmlContent, pdfFilename, asPDF = false) {
-      const printBox = document.getElementById('print-area-container');
-      printBox.innerHTML = htmlContent;
-
-      if (!asPDF) {
-        setTimeout(() => {
-          window.print();
-          printBox.innerHTML = '';
-        }, 120);
-        return;
-      }
-
-      showToast('Generating A4 PDF...', 'info');
-
-      const runPdf = () => {
-        if (typeof html2pdf === 'undefined') {
-          window.print();
-          printBox.innerHTML = '';
-          return;
+    function importFullJsonBackup(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (ev) {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (parsed && parsed.students && parsed.classes) {
+            appState = Object.assign(getDefaultState(), parsed);
+            saveState();
+            renderAllBrandSlots();
+            showToast('Backup restored & synced!');
+            renderApp();
+          } else {
+            showToast('Invalid SKILLAid backup JSON file.', 'error');
+          }
+        } catch (err) {
+          showToast('Could not parse JSON file.', 'error');
         }
-
-        // Create an in-viewport overlay so html2canvas captures visible pixels cleanly on both Windows & Mobile
-        const overlay = document.createElement('div');
-        overlay.style.position = 'fixed';
-        overlay.style.inset = '0';
-        overlay.style.zIndex = '99999';
-        overlay.style.background = 'rgba(15, 23, 42, 0.72)';
-        overlay.style.display = 'flex';
-        overlay.style.alignItems = 'flex-start';
-        overlay.style.justifyContent = 'center';
-        overlay.style.overflow = 'auto';
-        overlay.style.padding = '16px';
-
-        const offscreenHost = document.createElement('div');
-        offscreenHost.style.width = '794px';
-        offscreenHost.style.minHeight = '1040px';
-        offscreenHost.style.background = '#ffffff';
-        offscreenHost.style.color = '#0f172a';
-        offscreenHost.style.padding = '12px';
-        offscreenHost.style.boxSizing = 'border-box';
-        offscreenHost.innerHTML = htmlContent;
-
-        // Normalize millimeter-based A4 receipt heights into exact px for html2canvas
-        const dualSheet = offscreenHost.querySelector('.a4-dual-receipt-sheet');
-        if (dualSheet) {
-          dualSheet.style.height = '1020px';
-          dualSheet.style.maxWidth = '100%';
-          dualSheet.querySelectorAll('.a5-receipt-half').forEach(half => {
-            half.style.height = '486px';
-          });
-          const cutLine = dualSheet.querySelector('.a4-cut-line');
-          if (cutLine) cutLine.style.height = '32px';
-        }
-
-        overlay.appendChild(offscreenHost);
-        document.body.appendChild(overlay);
-
-        requestAnimationFrame(() => {
-          setTimeout(() => {
-            html2pdf()
-              .set({
-                margin: [6, 6, 6, 6],
-                filename: pdfFilename,
-                image: { type: 'jpeg', quality: 0.96 },
-                html2canvas: {
-                  scale: 2,
-                  useCORS: true,
-                  backgroundColor: '#ffffff',
-                  logging: false,
-                  scrollX: 0,
-                  scrollY: 0,
-                  windowWidth: 830
-                },
-                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-              })
-              .from(offscreenHost)
-              .save()
-              .then(() => {
-                overlay.remove();
-                printBox.innerHTML = '';
-                showToast('PDF downloaded!');
-              })
-              .catch((err) => {
-                console.warn('PDF export fallback to print:', err);
-                overlay.remove();
-                window.print();
-                printBox.innerHTML = '';
-              });
-          }, 180);
-        });
       };
+      reader.readAsText(file);
+    }
 
-      if (typeof html2pdf === 'undefined') {
-        const s = document.createElement('script');
-        s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
-        s.onload = runPdf;
-        s.onerror = () => {
-          window.print();
-          printBox.innerHTML = '';
-        };
-        document.head.appendChild(s);
-      } else {
-        runPdf();
+    function saveCustomFirebaseConfig() {
+      const raw = document.getElementById('custom-fb-cfg-input').value.trim();
+      if (!raw) return;
+      try {
+        JSON.parse(raw);
+        localStorage.setItem(CUSTOM_FIREBASE_CFG_KEY, raw);
+        showToast('Custom Firebase config saved! Reloading...');
+        setTimeout(() => location.reload(), 800);
+      } catch (e) {
+        showToast('Invalid JSON format in Firebase config.', 'error');
       }
     }
 
+    function clearCustomFirebaseConfig() {
+      openConfirmModal({
+        title: 'Reset Cloud Configuration',
+        message: 'Are you sure you want to remove the custom Firebase override and reconnect to the default cloud project?',
+        confirmText: 'Yes, Reset & Reload',
+        onConfirm: () => {
+          localStorage.removeItem(CUSTOM_FIREBASE_CFG_KEY);
+          showToast('Reverted to default Firebase project. Reloading...');
+          setTimeout(() => location.reload(), 800);
+        }
+      });
+    }
+
+    // ==================== 10. CSV EXPORT & A4 PRINT / PDF GENERATION ====================
     function exportFilteredStudentsCSV() {
-      const list = getFilteredStudentsList();
-      const rows = [['Student ID', 'Name (English)', 'Name (Myanmar)', 'NRC', 'Phone', 'How Did You Know Us', 'Net Fee', 'Paid', 'Remaining']];
-      list.forEach(s => {
+      const filtered = getFilteredStudentsList();
+      const rows = [['Student ID', 'Name (English)', 'Name (Myanmar)', 'Course', 'Batch', 'NRC', 'Phone', 'How Did You Know Us', 'Net Fee', 'Paid', 'Remaining Credit']];
+      filtered.forEach(s => {
+        const cls = appState.classes.find(c => c.id === s.classId);
+        const batch = cls ? cls.batches.find(b => b.id === s.batchId) : null;
         rows.push([
           s.studentCode,
           s.nameEnglish,
           s.nameMyanmar || '',
+          cls ? cls.name : '',
+          batch ? batch.name : '',
           s.nrc || '',
           s.phone || '',
-          s.referralSource ? `${s.referralSource}${s.referralNote ? ' (' + s.referralNote + ')' : ''}` : '',
+          s.referralSource || '',
           getStudentNetFee(s),
           getStudentPaidTotal(s.id),
           getStudentRemainingCredit(s)
@@ -4372,15 +4822,16 @@
       a.download = `SKILLAid_Students_${getTodayDate()}.csv`;
       a.click();
       URL.revokeObjectURL(url);
+      showToast('Student CSV exported!');
     }
 
     function printFilteredStudentsList(asPDF = false) {
-      const list = getFilteredStudentsList();
-      const cls = appState.classes.find(c => c.id === studentClassFilter);
-      const batch = cls ? cls.batches.find(b => b.id === studentBatchFilter) : null;
-      const subtitle = cls
-        ? `${cls.code} — ${cls.name}${batch ? ' • ' + batch.name : ''}`
-        : 'All Courses & Batches';
+      const filtered = getFilteredStudentsList();
+      const clsObj = appState.classes.find(c => c.id === studentClassFilter);
+      const batchObj = clsObj ? clsObj.batches.find(b => b.id === studentBatchFilter) : null;
+      const scopeTitle = clsObj
+        ? `${clsObj.code} — ${clsObj.name}${batchObj ? ` (${batchObj.name})` : ''}`
+        : 'All Classes & Batches';
 
       const html = `
         <div class="p-4 bg-white text-xs space-y-4">
@@ -4393,9 +4844,9 @@
               </div>
             </div>
             <div class="text-right">
-              <div class="text-sm font-extrabold text-[#031862] uppercase">Official Student Batch Roster</div>
-              <div class="text-xs font-bold text-slate-700">${escapeHtml(subtitle)}</div>
-              <div class="text-[10px] text-slate-400">Total: ${list.length} Students • Printed: ${getTodayDate()}</div>
+              <div class="text-sm font-extrabold text-[#031862] uppercase">Student Enrollment Roster</div>
+              <div class="text-xs font-bold text-slate-700">${escapeHtml(scopeTitle)}</div>
+              <div class="text-[10px] text-slate-400">Total: ${filtered.length} Student(s) &bull; Printed: ${getTodayDate()}</div>
             </div>
           </div>
 
@@ -4407,25 +4858,22 @@
                 <th class="py-2 px-2">Full Name</th>
                 <th class="py-2 px-2">NRC Number</th>
                 <th class="py-2 px-2">Phone</th>
-                <th class="py-2 px-2 text-right">Paid / Net</th>
+                <th class="py-2 px-2 text-right">Paid</th>
                 <th class="py-2 px-2 text-right">Remaining</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-200">
-              ${list.map((stu, i) => {
-                const cObj = appState.classes.find(c => c.id === stu.classId);
-                return `
-                  <tr>
-                    <td class="py-2 px-2">${i + 1}</td>
-                    <td class="py-2 px-2">${renderColorBadge(stu.studentCode, cObj ? cObj.color : '#1e3a8a')}</td>
-                    <td class="py-2 px-2 font-bold">${escapeHtml(stu.nameEnglish)} ${stu.nameMyanmar ? `(${escapeHtml(stu.nameMyanmar)})` : ''}</td>
-                    <td class="py-2 px-2 font-mono text-[10px]">${escapeHtml(stu.nrc || '—')}</td>
-                    <td class="py-2 px-2">${escapeHtml(stu.phone || '—')}</td>
-                    <td class="py-2 px-2 text-right">${formatMMK(getStudentPaidTotal(stu.id))} / ${formatMMK(getStudentNetFee(stu))}</td>
-                    <td class="py-2 px-2 text-right font-bold">${formatMMK(getStudentRemainingCredit(stu))}</td>
-                  </tr>
-                `;
-              }).join('')}
+              ${filtered.map((s, idx) => `
+                <tr>
+                  <td class="py-2 px-2">${idx + 1}</td>
+                  <td class="py-2 px-2 font-mono font-bold">${escapeHtml(s.studentCode)}</td>
+                  <td class="py-2 px-2 font-bold">${escapeHtml(s.nameEnglish)} ${s.nameMyanmar ? `(${escapeHtml(s.nameMyanmar)})` : ''}</td>
+                  <td class="py-2 px-2 font-mono">${escapeHtml(s.nrc || '—')}</td>
+                  <td class="py-2 px-2">${escapeHtml(s.phone || '—')}</td>
+                  <td class="py-2 px-2 text-right font-bold text-emerald-700">${formatMMK(getStudentPaidTotal(s.id))}</td>
+                  <td class="py-2 px-2 text-right font-bold text-amber-800">${formatMMK(getStudentRemainingCredit(s))}</td>
+                </tr>
+              `).join('')}
             </tbody>
           </table>
         </div>
@@ -4438,11 +4886,7 @@
       if (!stu) return;
       const cls = appState.classes.find(c => c.id === stu.classId);
       const batch = cls ? cls.batches.find(b => b.id === stu.batchId) : null;
-      const color = cls && cls.color ? cls.color : '#1e3a8a';
-      const net = getStudentNetFee(stu);
-      const paid = getStudentPaidTotal(stu.id);
-      const rem = getStudentRemainingCredit(stu);
-      const stuPayments = appState.payments.filter(p => p.studentId === stu.id);
+      const pays = appState.payments.filter(p => p.studentId === stu.id);
 
       const html = `
         <div class="p-6 bg-white text-xs space-y-5">
@@ -4455,33 +4899,34 @@
               </div>
             </div>
             <div class="text-right">
-              <div class="text-sm font-extrabold text-[#031862] uppercase">Student Academic &amp; Fee Record</div>
-              <div class="mt-1">${renderColorBadge(stu.studentCode, color)}</div>
-              <div class="text-[10px] text-slate-400 mt-1">Printed: ${getTodayDate()}</div>
+              <div class="text-base font-extrabold text-[#031862] uppercase">Official Student Record</div>
+              <div class="font-mono font-bold text-indigo-700">${escapeHtml(stu.studentCode)}</div>
             </div>
           </div>
 
-          <div class="flex items-start gap-4 p-4 rounded-2xl border border-slate-200 bg-slate-50">
-            ${renderStudentAvatar(stu, 'w-20 h-20 text-lg')}
-            <div class="grid grid-cols-2 gap-x-6 gap-y-2 flex-1">
-              <div><span class="text-slate-400 text-[10px] uppercase block">Full Name</span><strong>${escapeHtml(stu.nameEnglish)} ${stu.nameMyanmar ? `(${escapeHtml(stu.nameMyanmar)})` : ''}</strong></div>
-              <div><span class="text-slate-400 text-[10px] uppercase block">Course &amp; Batch</span><strong>${escapeHtml(cls ? cls.name : '—')} (${escapeHtml(batch ? batch.name : '—')})</strong></div>
-              <div><span class="text-slate-400 text-[10px] uppercase block">NRC Number</span><strong>${escapeHtml(stu.nrc || '—')}</strong></div>
-              <div><span class="text-slate-400 text-[10px] uppercase block">Phone</span><strong>${escapeHtml(stu.phone || '—')}</strong></div>
-              <div><span class="text-slate-400 text-[10px] uppercase block">Guardian</span><strong>${escapeHtml(stu.guardianName || '—')} (${escapeHtml(stu.guardianPhone || '—')})</strong></div>
-              <div><span class="text-slate-400 text-[10px] uppercase block">Address</span><strong>${escapeHtml(stu.address || '—')}</strong></div>
+          <div class="flex items-start gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+            ${renderStudentAvatar(stu, 'w-20 h-20 text-xl')}
+            <div class="grid grid-cols-2 gap-x-8 gap-y-2 flex-1">
+              <div><span class="text-slate-400 block text-[10px] uppercase font-bold">Student Name</span><span class="font-extrabold text-sm">${escapeHtml(stu.nameEnglish)} ${stu.nameMyanmar ? `(${escapeHtml(stu.nameMyanmar)})` : ''}</span></div>
+              <div><span class="text-slate-400 block text-[10px] uppercase font-bold">Course &amp; Batch</span><span class="font-bold">${escapeHtml(cls ? cls.name : '—')} (${escapeHtml(batch ? batch.name : '—')})</span></div>
+              <div><span class="text-slate-400 block text-[10px] uppercase font-bold">NRC Number</span><span class="font-mono font-bold">${escapeHtml(stu.nrc || '—')}</span></div>
+              <div><span class="text-slate-400 block text-[10px] uppercase font-bold">Phone</span><span class="font-bold">${escapeHtml(stu.phone || '—')}</span></div>
+              <div><span class="text-slate-400 block text-[10px] uppercase font-bold">Gender / DOB</span><span>${escapeHtml(stu.gender || '—')} / ${escapeHtml(stu.dob || '—')}</span></div>
+              <div><span class="text-slate-400 block text-[10px] uppercase font-bold">Guardian</span><span>${escapeHtml(stu.guardianName || '—')} (${escapeHtml(stu.guardianPhone || '—')})</span></div>
+              <div><span class="text-slate-400 block text-[10px] uppercase font-bold">How Did You Know Us</span><span>${escapeHtml(stu.referralSource || '—')}</span></div>
+              <div><span class="text-slate-400 block text-[10px] uppercase font-bold">Address</span><span>${escapeHtml(stu.address || '—')}</span></div>
             </div>
           </div>
 
-          <div class="grid grid-cols-4 gap-3 text-center">
-            <div class="p-3 rounded-xl border border-slate-200"><div class="text-[10px] text-slate-400 uppercase">Gross Fee</div><div class="font-extrabold">${formatMMK(stu.courseFee)}</div></div>
-            <div class="p-3 rounded-xl border border-slate-200"><div class="text-[10px] text-slate-400 uppercase">Net Payable</div><div class="font-extrabold">${formatMMK(net)}</div></div>
-            <div class="p-3 rounded-xl border border-emerald-200 bg-emerald-50"><div class="text-[10px] text-emerald-700 uppercase">Total Paid</div><div class="font-extrabold text-emerald-800">${formatMMK(paid)}</div></div>
-            <div class="p-3 rounded-xl border border-amber-200 bg-amber-50"><div class="text-[10px] text-amber-700 uppercase">Remaining</div><div class="font-extrabold text-amber-800">${formatMMK(rem)}</div></div>
+          <div class="grid grid-cols-4 gap-3 p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 font-bold">
+            <div><span class="text-[10px] text-slate-500 block">Gross Fee</span>${formatMMK(stu.courseFee)}</div>
+            <div><span class="text-[10px] text-slate-500 block">Net Payable</span>${formatMMK(getStudentNetFee(stu))}</div>
+            <div><span class="text-[10px] text-slate-500 block">Total Paid</span><span class="text-emerald-700">${formatMMK(getStudentPaidTotal(stu.id))}</span></div>
+            <div><span class="text-[10px] text-slate-500 block">Remaining Credit</span><span class="text-amber-800">${formatMMK(getStudentRemainingCredit(stu))}</span></div>
           </div>
 
-          <div class="space-y-2">
-            <div class="font-extrabold uppercase text-slate-700">Payment Installment History</div>
+          <div>
+            <div class="font-extrabold uppercase text-[11px] mb-2">Payment Receipt History</div>
             <table class="w-full text-left border-collapse text-[11px]">
               <thead>
                 <tr class="bg-slate-100 border-y border-slate-300 font-extrabold uppercase text-[10px]">
@@ -4493,13 +4938,13 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-200">
-                ${stuPayments.map(p => `
+                ${pays.map(p => `
                   <tr>
                     <td class="py-2 px-2 font-mono font-bold">${escapeHtml(p.invoiceNo)}</td>
                     <td class="py-2 px-2">${escapeHtml(p.date)}</td>
                     <td class="py-2 px-2">${escapeHtml(p.description)}</td>
                     <td class="py-2 px-2">${escapeHtml(p.method)}</td>
-                    <td class="py-2 px-2 text-right font-bold">${formatMMK(p.amount)}</td>
+                    <td class="py-2 px-2 text-right font-bold text-emerald-700">${formatMMK(p.amount)}</td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -4510,605 +4955,102 @@
       triggerA4PrintOrPdf(html, `${stu.studentCode}_Profile.pdf`, asPDF);
     }
 
-    // ==================== 10. STAFF, BRANDING, CATEGORIES, CLOUD & AUDIT LOGS ====================
-    function openFirebaseConfigModal() {
-      const savedRaw = localStorage.getItem(CUSTOM_FIREBASE_CFG_KEY) || JSON.stringify(DEFAULT_EMBEDDED_FIREBASE_CONFIG, null, 2);
-      openModal(`
-        <div class="px-6 py-4 bg-[#031862] text-white flex items-center justify-between">
-          <h3 class="text-base font-extrabold">Connect Firebase Cloud (GitHub Pages / Custom Domain)</h3>
-          <button onclick="closeModal()" class="text-white/70 hover:text-white text-xl cursor-pointer">&times;</button>
-        </div>
-        <form onsubmit="saveCustomFirebaseConfig(event)" class="p-6 space-y-4 text-xs">
-          <p class="text-slate-600 leading-relaxed">
-            Your <strong>zweproject</strong> Firebase configuration is already built into this portal. You can also customize or reconnect your Firebase Web App config JSON below.
-          </p>
-          <div>
-            <label class="block font-bold text-slate-700 mb-1">Firebase Config JSON</label>
-            <textarea id="custom-fb-cfg-input" rows="6"
-              class="w-full p-3 rounded-xl border border-slate-300 font-mono text-[11px]">${escapeHtml(savedRaw)}</textarea>
-          </div>
-          <div class="flex justify-between items-center pt-1">
-            <button type="button" onclick="clearCustomFirebaseConfig()" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold cursor-pointer">Reset Default Config</button>
-            <div class="flex gap-2">
-              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Cancel</button>
-              <button type="submit" class="px-5 py-2 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">Save &amp; Connect</button>
-            </div>
-          </div>
-        </form>
-      `, 'max-w-lg');
-    }
+    function triggerA4PrintOrPdf(innerHtml, filename, asPDF = false) {
+      const container = document.getElementById('print-area-container');
+      container.innerHTML = innerHtml;
 
-    function saveCustomFirebaseConfig(e) {
-      e.preventDefault();
-      const raw = document.getElementById('custom-fb-cfg-input').value.trim();
-      if (!raw) return;
-      try {
-        const normalized = raw
-          .replace(/^[^{]*\{/, '{')
-          .replace(/\}[^}]*$/, '}')
-          .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
-          .replace(/'/g, '"');
-        const parsed = JSON.parse(normalized);
-        if (!parsed.apiKey || !parsed.projectId) {
-          showToast('Config must include apiKey and projectId.', 'error');
-          return;
-        }
-        localStorage.setItem(CUSTOM_FIREBASE_CFG_KEY, JSON.stringify(parsed, null, 2));
-        closeModal();
-        showToast('Firebase config saved! Connecting to Cloud...');
-        if (typeof window.initFirebaseCloudSync === 'function') {
-          window.initFirebaseCloudSync();
-        }
-      } catch (err) {
-        showToast('Could not parse Firebase config. Please paste valid JSON.', 'error');
+      if (asPDF && typeof html2pdf !== 'undefined') {
+        container.classList.remove('hidden');
+        container.style.display = 'block';
+        html2pdf()
+          .set({
+            margin: 10,
+            filename: filename,
+            image: { type: 'jpeg', quality: 0.98 },
+            html2canvas: { scale: 2, useCORS: true },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+          })
+          .from(container)
+          .save()
+          .then(() => {
+            container.style.display = 'none';
+            container.classList.add('hidden');
+          });
+      } else {
+        window.print();
       }
     }
 
-    function clearCustomFirebaseConfig() {
-      localStorage.removeItem(CUSTOM_FIREBASE_CFG_KEY);
-      closeModal();
-      showToast('Reverted to built-in zweproject config.', 'info');
-      if (typeof window.initFirebaseCloudSync === 'function') {
-        window.initFirebaseCloudSync();
-      }
-    }
-
-    function exportFullJsonBackup() {
-      const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `SKILLAid_Backup_${getTodayDate()}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast('Full JSON backup exported!');
-    }
-
-    function importFullJsonBackup(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = function (ev) {
-        try {
-          const parsed = JSON.parse(ev.target.result);
-          if (!parsed || typeof parsed !== 'object') throw new Error('Invalid JSON');
-          const merged = Object.assign(getDefaultState(), parsed);
-          merged.branding = Object.assign(getDefaultState().branding, parsed.branding || {});
-          appState = merged;
-          saveState();
-          renderAllBrandSlots();
-          showToast('Backup restored successfully!');
-          renderApp();
-        } catch (err) {
-          showToast('Invalid backup JSON file.', 'error');
-        }
-      };
-      reader.readAsText(file);
-    }
-
-    function addCategoryWithColor(stateKey, nameInputId, colorInputId) {
-      const inp = document.getElementById(nameInputId);
-      const col = document.getElementById(colorInputId);
-      const name = inp ? inp.value.trim() : '';
-      const color = col ? col.value : '#1e3a8a';
-      if (!name) return;
-      appState[stateKey] = appState[stateKey] || [];
-      appState[stateKey].push({ name, color });
-      saveState();
-      showToast('Added successfully!');
-      renderApp();
-    }
-
-    function deleteCategoryItem(stateKey, idx) {
-      if (!appState[stateKey] || !appState[stateKey][idx]) return;
-      const item = appState[stateKey][idx];
-      const name = typeof item === 'string' ? item : item.name;
-      openConfirmDeleteModal(
-        'Delete Category / Method',
-        `Are you sure you want to delete "${name}"?`,
-        () => {
-          appState[stateKey].splice(idx, 1);
-          addAuditLog('Deleted Category', name);
-          saveState();
-          showToast('Removed.', 'info');
-          renderApp();
-        }
-      );
-    }
-
-    function openEditCategoryModal(stateKey, idx) {
-      const list = appState[stateKey];
-      if (!list || !list[idx]) return;
-      const item = list[idx];
-      const currentName = typeof item === 'string' ? item : item.name;
-      const currentColor = typeof item === 'object' && item.color ? item.color : '#1e3a8a';
-
-      const labels = {
-        paymentMethods: 'Payment Method',
-        incomeCategories: 'Other Income Category',
-        expenseCategories: 'Expense Category',
-        inventoryCategories: 'Inventory Category'
-      };
-      const titleLabel = labels[stateKey] || 'Category';
-
-      openModal(`
-        <div class="px-6 py-4 bg-[#031862] text-white flex items-center justify-between">
-          <h3 class="text-base font-extrabold">Edit ${escapeHtml(titleLabel)}</h3>
-          <button onclick="closeModal()" class="text-white/70 hover:text-white text-xl cursor-pointer">&times;</button>
-        </div>
-        <form onsubmit="saveEditedCategoryItem(event, '${stateKey}', ${idx})" class="p-6 space-y-4 text-xs">
-          <div>
-            <label class="block font-bold text-slate-600 mb-1">Name *</label>
-            <input type="text" id="edit-cat-item-name" value="${escapeHtml(currentName)}" required
-              class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold" />
-          </div>
-          <div>
-            <label class="block font-bold text-slate-600 mb-1.5">Color Swatch *</label>
-            ${renderColorSwatchPicker('edit-cat-item-color', currentColor)}
-          </div>
-          <div class="flex justify-end gap-2 pt-2">
-            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Cancel</button>
-            <button type="submit" class="px-5 py-2 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">Save Changes</button>
-          </div>
-        </form>
-      `, 'max-w-md');
-    }
-
-    function saveEditedCategoryItem(e, stateKey, idx) {
-      e.preventDefault();
-      const list = appState[stateKey];
-      if (!list || !list[idx]) return;
-      const oldItem = list[idx];
-      const oldName = typeof oldItem === 'string' ? oldItem : oldItem.name;
-      const newName = document.getElementById('edit-cat-item-name').value.trim();
-      const newColor = document.getElementById('edit-cat-item-color').value || '#1e3a8a';
-      if (!newName) return;
-
-      list[idx] = { name: newName, color: newColor };
-
-      // Propagate renamed category/method across existing records
-      if (oldName !== newName) {
-        if (stateKey === 'paymentMethods') {
-          (appState.payments || []).forEach(p => { if (p.method === oldName) p.method = newName; });
-          (appState.otherIncome || []).forEach(o => { if (o.method === oldName) o.method = newName; });
-          (appState.expenses || []).forEach(ex => { if (ex.method === oldName) ex.method = newName; });
-        } else if (stateKey === 'incomeCategories') {
-          (appState.otherIncome || []).forEach(o => { if (o.category === oldName) o.category = newName; });
-        } else if (stateKey === 'expenseCategories') {
-          (appState.expenses || []).forEach(ex => { if (ex.category === oldName) ex.category = newName; });
-        } else if (stateKey === 'inventoryCategories') {
-          (appState.inventory || []).forEach(iv => { if (iv.category === oldName) iv.category = newName; });
-        }
-      }
-
-      addAuditLog('Updated Category', `${oldName} → ${newName}`);
-      saveState();
-      closeModal();
-      showToast('Updated successfully!');
-      renderApp();
-    }
-
-    function renderCategoryManagerCard(title, stateKey, prefix) {
-      const list = appState[stateKey] || [];
-      return `
-        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3 text-xs">
-          <div class="flex items-center justify-between">
-            <div class="font-extrabold text-slate-900">${escapeHtml(title)}</div>
-            <span class="text-[10px] text-slate-400 font-semibold">Click any badge to edit</span>
-          </div>
-          <div class="flex flex-wrap gap-1.5">
-            ${list.map((item, idx) => {
-              const name = typeof item === 'string' ? item : item.name;
-              const color = typeof item === 'object' && item.color ? item.color : '#1e3a8a';
-              return `
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition hover:shadow-xs" style="background-color:${color}14; border-color:${color}40; color:${color};">
-                  <button type="button" onclick="openEditCategoryModal('${stateKey}', ${idx})" title="Edit name or color" class="hover:underline cursor-pointer text-left">${escapeHtml(name)}</button>
-                  <button type="button" onclick="openEditCategoryModal('${stateKey}', ${idx})" title="Edit" class="opacity-70 hover:opacity-100 cursor-pointer text-[10px]">&#9998;</button>
-                  <button type="button" onclick="deleteCategoryItem('${stateKey}', ${idx})" title="Delete" class="hover:text-rose-600 font-extrabold cursor-pointer">&times;</button>
-                </span>
-              `;
-            }).join('')}
-          </div>
-          <div class="pt-2 border-t border-slate-100 space-y-2">
-            <div class="flex gap-2">
-              <input type="text" id="${prefix}-new-name" placeholder="New name..." class="flex-1 px-3 py-1.5 rounded-xl border border-slate-300" />
-              <button type="button" onclick="addCategoryWithColor('${stateKey}', '${prefix}-new-name', '${prefix}-new-color')"
-                class="px-3.5 py-1.5 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">Add</button>
-            </div>
-            ${renderColorSwatchPicker(`${prefix}-new-color`, '#1e3a8a')}
-          </div>
-        </div>
-      `;
-    }
-
-    function renderStaffAuditView(container) {
-      container.innerHTML = `
-        <div class="space-y-6">
-          <!-- Brand Crest & Dual Light/Dark Wordmark Uploader -->
-          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 class="text-base font-extrabold text-slate-900">Cloud Sync, Backups &amp; Institute Branding</h3>
-                <p class="text-xs text-slate-500">Connect Firebase Cloud for GitHub Pages sync, export/restore JSON backups, and upload logos.</p>
-              </div>
-              <div class="flex flex-wrap items-center gap-2 text-xs">
-                <button type="button" onclick="openFirebaseConfigModal()" class="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold cursor-pointer">
-                  Configure Cloud Sync
-                </button>
-                <button type="button" onclick="exportFullJsonBackup()" class="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold cursor-pointer">
-                  Export Backup (.json)
-                </button>
-                <label class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold cursor-pointer">
-                  Restore Backup
-                  <input type="file" accept=".json,application/json" onchange="importFullJsonBackup(event)" class="hidden" />
-                </label>
-              </div>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-              <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3">
-                <div class="font-extrabold text-slate-800">1. Crest / Shield Emblem</div>
-                <div class="h-16 flex items-center justify-center bg-white rounded-xl border border-slate-200">${renderBrandLogoMark('#031862', 'w-12 h-13')}</div>
-                <input type="file" accept="image/*" onchange="handleUploadBrandAsset(event, 'logoDataUrl')" class="w-full text-[11px]" />
-                <button type="button" onclick="clearBrandAsset('logoDataUrl')" class="text-rose-600 font-bold hover:underline cursor-pointer">Reset Default</button>
-              </div>
-              <div class="p-4 rounded-2xl border border-slate-200 bg-[#031862] text-white space-y-3">
-                <div class="font-extrabold">2. Dark-Background Wordmark (Sidebar/Login)</div>
-                <div class="h-16 flex items-center justify-center bg-white/10 rounded-xl border border-white/15">${renderBrandWordmark('md', 'dark')}</div>
-                <input type="file" accept="image/*" onchange="handleUploadBrandAsset(event, 'wordmarkDarkDataUrl')" class="w-full text-[11px]" />
-                <button type="button" onclick="clearBrandAsset('wordmarkDarkDataUrl')" class="text-amber-300 font-bold hover:underline cursor-pointer">Reset Default</button>
-              </div>
-              <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3">
-                <div class="font-extrabold text-slate-800">3. Light-Background Wordmark (Print/PDF)</div>
-                <div class="h-16 flex items-center justify-center bg-white rounded-xl border border-slate-200">${renderBrandWordmark('md', 'light')}</div>
-                <input type="file" accept="image/*" onchange="handleUploadBrandAsset(event, 'wordmarkLightDataUrl')" class="w-full text-[11px]" />
-                <button type="button" onclick="clearBrandAsset('wordmarkLightDataUrl')" class="text-rose-600 font-bold hover:underline cursor-pointer">Reset Default</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Payment Methods & Categories with Visual Color Palettes -->
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            ${renderCategoryManagerCard('Payment Methods', 'paymentMethods', 'pm')}
-            ${renderCategoryManagerCard('Other Income Categories', 'incomeCategories', 'ic')}
-            ${renderCategoryManagerCard('Expense Categories', 'expenseCategories', 'ec')}
-            ${renderCategoryManagerCard('Inventory Categories', 'inventoryCategories', 'ivc')}
-          </div>
-
-          <!-- Staff & Admin Accounts -->
-          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-            <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <span class="font-extrabold text-xs text-slate-800 uppercase tracking-wider">Staff &amp; Administrator Accounts (${appState.users.length})</span>
-              <button onclick="openAddStaffUserModal()" class="px-3.5 py-1.5 rounded-xl bg-[#031862] hover:bg-indigo-900 text-white text-xs font-bold cursor-pointer">+ Add Staff Account</button>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr class="border-b border-slate-200 text-[10px] font-extrabold uppercase text-slate-500">
-                    <th class="py-3 px-4">Full Name</th>
-                    <th class="py-3 px-4">Position</th>
-                    <th class="py-3 px-4">Username</th>
-                    <th class="py-3 px-4">Role</th>
-                    <th class="py-3 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                  ${appState.users.map(u => `
-                    <tr>
-                      <td class="py-3 px-4 font-bold text-slate-900">${escapeHtml(u.name)}</td>
-                      <td class="py-3 px-4 text-slate-600">${escapeHtml(u.position || '—')}</td>
-                      <td class="py-3 px-4 font-mono font-bold text-indigo-700">${escapeHtml(u.username)}</td>
-                      <td class="py-3 px-4">
-                        <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase ${u.role === 'admin' ? 'bg-indigo-100 text-indigo-900' : 'bg-emerald-100 text-emerald-800'}">${escapeHtml(u.role)}</span>
-                      </td>
-                      <td class="py-3 px-4 text-right whitespace-nowrap">
-                        <button onclick="openEditStaffUserModal('${u.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-[11px] cursor-pointer">Edit User</button>
-                        ${u.id !== 'u-admin' ? `<button onclick="deleteStaffUser('${u.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] ml-1 cursor-pointer">Delete</button>` : ''}
-                      </td>
-                    </tr>
-                  `).join('')}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <!-- Audit Logs -->
-          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-            <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 font-extrabold text-xs text-slate-800 uppercase tracking-wider">
-              System Activity &amp; Audit Trail (Latest ${Math.min(50, appState.auditLogs.length)})
-            </div>
-            <div class="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs">
-              ${appState.auditLogs.slice(0, 50).map(log => `
-                <div class="px-5 py-2.5 flex items-center justify-between gap-4">
-                  <div>
-                    <span class="font-extrabold text-slate-900">${escapeHtml(log.action)}</span>
-                    <span class="text-slate-600 ml-1.5">${escapeHtml(log.details)}</span>
-                  </div>
-                  <div class="text-[11px] text-slate-400 whitespace-nowrap">${escapeHtml(log.user)} &bull; ${escapeHtml(log.timestamp)}</div>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function openAddStaffUserModal() {
-      openModal(`
-        <div class="px-6 py-4 bg-[#031862] text-white flex items-center justify-between">
-          <h3 class="text-base font-extrabold">Add New Staff Account</h3>
-          <button onclick="closeModal()" class="text-white/70 hover:text-white text-xl cursor-pointer">&times;</button>
-        </div>
-        <form onsubmit="saveNewStaffUser(event)" class="p-6 space-y-4 text-xs">
-          <div>
-            <label class="block font-bold text-slate-600 mb-1">Full Name *</label>
-            <input type="text" id="new-staff-name" required class="w-full px-3 py-2 rounded-xl border border-slate-300" />
-          </div>
-          <div>
-            <label class="block font-bold text-slate-600 mb-1">Position / Title *</label>
-            <input type="text" id="new-staff-pos" required placeholder="e.g. Admissions Officer" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
-          </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block font-bold text-slate-600 mb-1">Username *</label>
-              <input type="text" id="new-staff-user" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
-            </div>
-            <div>
-              <label class="block font-bold text-slate-600 mb-1">Password *</label>
-              <input type="text" id="new-staff-pass" required value="123" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
-            </div>
-          </div>
-          <div>
-            <label class="block font-bold text-slate-600 mb-1">Role</label>
-            <select id="new-staff-role" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
-              <option value="staff">Staff (Front Desk &amp; Admissions)</option>
-              <option value="admin">Main Admin (Full Financial Access)</option>
-            </select>
-          </div>
-          <div class="flex justify-end gap-2">
-            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Cancel</button>
-            <button type="submit" class="px-5 py-2 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">Create Account</button>
-          </div>
-        </form>
-      `, 'max-w-md');
-    }
-
-    function saveNewStaffUser(e) {
-      e.preventDefault();
-      const name = document.getElementById('new-staff-name').value.trim();
-      const position = document.getElementById('new-staff-pos').value.trim();
-      const username = document.getElementById('new-staff-user').value.trim();
-      const password = document.getElementById('new-staff-pass').value;
-      const role = document.getElementById('new-staff-role').value;
-      appState.users.push({ id: 'u-' + Date.now(), name, position, username, password, role });
-      addAuditLog('Created Staff Account', `${name} (${username})`);
-      saveState();
-      closeModal();
-      showToast('Staff account created!');
-      renderApp();
-    }
-
-    function openEditStaffUserModal(userId) {
-      const u = appState.users.find(x => x.id === userId);
-      if (!u) return;
-      openModal(`
-        <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
-          <h3 class="text-base font-extrabold">Edit User — ${escapeHtml(u.name)}</h3>
-          <button onclick="closeModal()" class="text-white/70 hover:text-white text-xl cursor-pointer">&times;</button>
-        </div>
-        <form onsubmit="saveEditedStaffUser(event, '${u.id}')" class="p-6 space-y-4 text-xs">
-          <div>
-            <label class="block font-bold text-slate-600 mb-1">Full Name *</label>
-            <input type="text" id="edit-staff-name" value="${escapeHtml(u.name)}" required class="w-full px-3 py-2 rounded-xl border border-slate-300" />
-          </div>
-          <div>
-            <label class="block font-bold text-slate-600 mb-1">Position</label>
-            <input type="text" id="edit-staff-pos" value="${escapeHtml(u.position || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
-          </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block font-bold text-slate-600 mb-1">Login Username *</label>
-              <input type="text" id="edit-staff-user" value="${escapeHtml(u.username)}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
-            </div>
-            <div>
-              <label class="block font-bold text-slate-600 mb-1">Password *</label>
-              <input type="text" id="edit-staff-pass" value="${escapeHtml(u.password)}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
-            </div>
-          </div>
-          <div>
-            <label class="block font-bold text-slate-600 mb-1">Role</label>
-            <select id="edit-staff-role" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
-              <option value="staff" ${u.role === 'staff' ? 'selected' : ''}>Staff</option>
-              <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Main Admin</option>
-            </select>
-          </div>
-          <div class="flex justify-end gap-2">
-            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Cancel</button>
-            <button type="submit" class="px-5 py-2 rounded-xl bg-[#031862] text-white font-bold cursor-pointer">Save User</button>
-          </div>
-        </form>
-      `, 'max-w-md');
-    }
-
-    function saveEditedStaffUser(e, userId) {
-      e.preventDefault();
-      const u = appState.users.find(x => x.id === userId);
-      if (!u) return;
-      u.name = document.getElementById('edit-staff-name').value.trim();
-      u.position = document.getElementById('edit-staff-pos').value.trim();
-      u.username = document.getElementById('edit-staff-user').value.trim();
-      u.password = document.getElementById('edit-staff-pass').value;
-      u.role = document.getElementById('edit-staff-role').value;
-      if (currentUser && currentUser.id === u.id) {
-        currentUser = u;
-        document.getElementById('sidebar-user-name').textContent = u.name;
-      }
-      addAuditLog('Updated User Account', `${u.name} (${u.username})`);
-      saveState();
-      closeModal();
-      showToast('User account updated!');
-      renderApp();
-    }
-
-    function deleteStaffUser(userId) {
-      const u = appState.users.find(x => x.id === userId);
-      openConfirmDeleteModal(
-        'Delete User Account',
-        `Are you sure you want to delete the account for "${u ? u.name : 'this user'}"?`,
-        () => {
-          appState.users = appState.users.filter(x => x.id !== userId);
-          addAuditLog('Deleted User Account', u ? `${u.name} (${u.username})` : userId);
-          saveState();
-          showToast('User deleted.', 'info');
-          renderApp();
-        }
-      );
-    }
-
-    // ==================== INITIALIZATION ON WINDOW LOAD ====================
-    function bootstrapApp() {
-      if (window.__appBootstrapped) return;
-      window.__appBootstrapped = true;
+    // ==================== INITIAL BOOT ====================
+    window.addEventListener('resize', fitLiveInvoicePreviewToContainer);
+    document.addEventListener('DOMContentLoaded', () => {
       renderAllBrandSlots();
       if (window.lucide) lucide.createIcons();
-
-      // Lazy-load Chart.js in background so initial page load is instant
-      if (typeof Chart === 'undefined') {
-        const cs = document.createElement('script');
-        cs.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js';
-        cs.onload = () => {
-          if (currentUser && currentRoute === 'dashboard') initDashboardCharts();
-        };
-        document.head.appendChild(cs);
-      }
-
-      window.addEventListener('resize', fitLiveInvoicePreviewToContainer);
-      document.addEventListener('click', function (e) {
-        const dd = document.getElementById('inv-student-dropdown');
-        const inp = document.getElementById('inv-student-search');
-        if (dd && inp && !dd.contains(e.target) && !inp.contains(e.target)) {
-          dd.classList.add('hidden');
-        }
-      });
-
-      // Mobile Swipe-Left Gesture to Open / Close Side Panel
-      let touchStartX = 0;
-      let touchStartY = 0;
-      let touchStartedInScrollable = false;
-
-      document.addEventListener('touchstart', function (e) {
-        if (!currentUser || window.innerWidth >= 1024 || e.touches.length !== 1) return;
-        touchStartX = e.touches[0].clientX;
-        touchStartY = e.touches[0].clientY;
-        const scrollEl = e.target.closest('.overflow-x-auto');
-        touchStartedInScrollable = !!(scrollEl && scrollEl.scrollWidth > scrollEl.clientWidth);
-      }, { passive: true });
-
-      document.addEventListener('touchend', function (e) {
-        if (!currentUser || window.innerWidth >= 1024 || e.changedTouches.length !== 1) return;
-        if (touchStartedInScrollable) return;
-        const modal = document.getElementById('universal-modal');
-        if (modal && !modal.classList.contains('hidden')) return;
-
-        const deltaX = e.changedTouches[0].clientX - touchStartX;
-        const deltaY = e.changedTouches[0].clientY - touchStartY;
-        if (Math.abs(deltaX) < 55 || Math.abs(deltaX) < Math.abs(deltaY) * 1.35) return;
-
-        const sb = document.getElementById('sidebar');
-        const bd = document.getElementById('sidebar-backdrop');
-        if (!sb || !bd) return;
-        const isClosed = sb.classList.contains('-translate-x-full');
-
-        if (deltaX < -55) {
-          if (isClosed) {
-            sb.classList.remove('-translate-x-full');
-            bd.classList.remove('hidden');
-          } else {
-            sb.classList.add('-translate-x-full');
-            bd.classList.add('hidden');
-          }
-        } else if (deltaX > 55 && isClosed && touchStartX <= 45) {
-          sb.classList.remove('-translate-x-full');
-          bd.classList.remove('hidden');
-        }
-      }, { passive: true });
-
-      if (typeof window.initFirebaseCloudSync === 'function') {
-        window.initFirebaseCloudSync();
-      }
-    }
-
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', bootstrapApp);
-    } else {
-      bootstrapApp();
-    }
-    window.onload = bootstrapApp;
+    });
   </script>
 
-  <!-- ==================== 5. FIREBASE CLOUD SYNC MODULE ==================== -->
+  <!-- ==================== 5. ASYNC NON-BLOCKING CDN SCRIPTS (CHART.JS, HTML2PDF, FIREBASE SYNC) ==================== -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js" defer onload="if (currentUser && currentRoute === 'dashboard') initDashboardCharts();"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
+
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { initializeFirestore, setLogLevel, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-    function updateCloudBadgeUI(statusText, isConnected) {
+    // Prevent noisy SDK console.error messages when device/network blocks Firestore streams
+    setLogLevel('silent');
+
+    function updateCloudBadges(status, label) {
       const loginBadge = document.getElementById('login-cloud-badge');
-      const sidebarBadge = document.getElementById('sidebar-cloud-status');
-      const dotClass = isConnected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse';
+      const sideBadge = document.getElementById('sidebar-cloud-status');
+      const dotColor = status === 'online' ? 'bg-emerald-400' : status === 'error' ? 'bg-rose-400' : 'bg-amber-400 animate-pulse';
+      const textColor = status === 'online' ? 'text-emerald-200' : status === 'error' ? 'text-rose-200' : 'text-amber-200';
+      const bgStyle = status === 'online' ? 'bg-emerald-500/20 border-emerald-400/30' : status === 'error' ? 'bg-rose-500/20 border-rose-400/30' : 'bg-amber-400/20 border-amber-300/30';
 
       if (loginBadge) {
-        loginBadge.className = isConnected
-          ? 'mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-400/20 border border-emerald-300/30 text-emerald-200 text-[11px] font-semibold'
-          : 'mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/30 text-amber-200 text-[11px] font-semibold';
-        loginBadge.innerHTML = `<span class="w-2 h-2 rounded-full ${dotClass}"></span><span>${statusText}</span>`;
+        loginBadge.className = `mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-semibold ${bgStyle} ${textColor}`;
+        loginBadge.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColor}"></span><span>${label}</span>`;
       }
-      if (sidebarBadge) {
-        sidebarBadge.className = isConnected
-          ? 'flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-400/15 text-emerald-200 text-[11px] font-semibold'
-          : 'flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-400/15 text-amber-200 text-[11px] font-semibold';
-        sidebarBadge.innerHTML = `<span class="w-2 h-2 rounded-full ${dotClass}"></span><span>${statusText}</span>`;
+      if (sideBadge) {
+        sideBadge.className = `flex items-center gap-2 px-3 py-1.5 rounded-xl text-[11px] font-semibold ${bgStyle} ${textColor}`;
+        sideBadge.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColor}"></span><span>${label}</span>`;
       }
     }
 
-    window.initFirebaseCloudSync = async function () {
+    let firebaseInitialized = false;
+
+    async function initFirebaseRealtimeSync() {
+      if (firebaseInitialized) return;
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        updateCloudBadges('error', 'Local Offline Backup');
+        return;
+      }
+
+      firebaseInitialized = true;
+
+      // Fallback timer so UI never stays stuck on "Connecting to Cloud..." if network is restricted
+      const connectTimeout = setTimeout(() => {
+        updateCloudBadges('error', 'Local Offline Backup');
+      }, 8000);
+
       try {
-        let firebaseConfig = null;
-        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-          firebaseConfig = JSON.parse(__firebase_config);
-        } else if (localStorage.getItem('skillaid_custom_firebase_cfg_v1')) {
-          firebaseConfig = JSON.parse(localStorage.getItem('skillaid_custom_firebase_cfg_v1'));
-        } else if (typeof DEFAULT_EMBEDDED_FIREBASE_CONFIG !== 'undefined' && DEFAULT_EMBEDDED_FIREBASE_CONFIG.apiKey) {
-          firebaseConfig = DEFAULT_EMBEDDED_FIREBASE_CONFIG;
+        let fbConfig = DEFAULT_EMBEDDED_FIREBASE_CONFIG;
+        const customRaw = localStorage.getItem(CUSTOM_FIREBASE_CFG_KEY);
+        if (customRaw) {
+          fbConfig = JSON.parse(customRaw);
+        } else if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+          fbConfig = JSON.parse(__firebase_config);
         }
 
-        if (!firebaseConfig) {
-          updateCloudBadgeUI('Local Auto-Saved', true);
-          return;
-        }
-        const appId = typeof __app_id !== 'undefined' ? __app_id : (firebaseConfig.projectId || 'zweproject');
-        const app = initializeApp(firebaseConfig);
-        const auth = getAuth(app);
-        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'skillaid-institute-erp';
+        const fbApp = initializeApp(fbConfig);
+        const auth = getAuth(fbApp);
+        // Use long polling for reliable connectivity across restricted networks and browser sandboxes
+        const db = initializeFirestore(fbApp, {
+          experimentalForceLongPolling: true
+        });
 
         if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
           await signInWithCustomToken(auth, __initial_auth_token);
@@ -5116,85 +5058,104 @@
           await signInAnonymously(auth);
         }
 
-        const stateDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'skillaid_state', 'master');
+        const user = auth.currentUser;
+        if (!user) {
+          clearTimeout(connectTimeout);
+          updateCloudBadges('error', 'Local Offline Backup');
+          return;
+        }
 
+        const mainDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'skillaid_state', 'master_v1');
+        let isApplyingRemote = false;
+
+        // Expose Chunk-Capable Cloud Push
         window.pushStateToFirebase = async function (stateObj) {
+          if (isApplyingRemote || !auth.currentUser || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
           try {
-            const payloadStr = JSON.stringify(stateObj);
-            const CHUNK_SIZE = 700000;
-            if (payloadStr.length <= CHUNK_SIZE) {
-              await setDoc(stateDocRef, {
-                payload: payloadStr,
-                chunkCount: 0,
-                updatedAt: new Date().toISOString()
+            const serialized = JSON.stringify(stateObj);
+            const CHUNK_SIZE = 750000;
+            if (serialized.length <= CHUNK_SIZE) {
+              await setDoc(mainDocRef, {
+                mode: 'single',
+                payload: serialized,
+                updatedAt: Date.now()
               });
             } else {
-              const chunks = [];
-              for (let i = 0; i < payloadStr.length; i += CHUNK_SIZE) {
-                chunks.push(payloadStr.slice(i, i + CHUNK_SIZE));
-              }
-              for (let i = 0; i < chunks.length; i++) {
+              const totalChunks = Math.ceil(serialized.length / CHUNK_SIZE);
+              for (let i = 0; i < totalChunks; i++) {
                 const chunkRef = doc(db, 'artifacts', appId, 'public', 'data', 'skillaid_state', `chunk_${i}`);
-                await setDoc(chunkRef, { data: chunks[i] });
+                await setDoc(chunkRef, { data: serialized.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE) });
               }
-              await setDoc(stateDocRef, {
-                payload: '',
-                chunkCount: chunks.length,
-                updatedAt: new Date().toISOString()
+              await setDoc(mainDocRef, {
+                mode: 'chunked',
+                totalChunks,
+                updatedAt: Date.now()
               });
             }
           } catch (err) {
-            console.warn('Firestore write warning:', err);
+            // Silently retain localStorage copy if offline
           }
         };
 
-        let isFirstSnapshot = true;
-        onSnapshot(stateDocRef, async (snap) => {
-          updateCloudBadgeUI('Cloud Synced', true);
+        // Initial Read & Realtime Listener
+        onSnapshot(mainDocRef, async (snap) => {
+          clearTimeout(connectTimeout);
           if (!snap.exists()) {
-            if (isFirstSnapshot && typeof window.pushStateToFirebase === 'function') {
-              window.pushStateToFirebase(appState);
-            }
-            isFirstSnapshot = false;
+            await window.pushStateToFirebase(appState);
+            updateCloudBadges('online', `Cloud Synced (${fbConfig.projectId})`);
             return;
           }
-          isFirstSnapshot = false;
-          const d = snap.data();
-          let rawJson = d.payload || '';
-          if (d.chunkCount && d.chunkCount > 0) {
+          const meta = snap.data();
+          let rawJson = '';
+          if (meta.mode === 'single' && meta.payload) {
+            rawJson = meta.payload;
+          } else if (meta.mode === 'chunked' && meta.totalChunks) {
             const parts = [];
-            for (let i = 0; i < d.chunkCount; i++) {
+            for (let i = 0; i < meta.totalChunks; i++) {
               const cSnap = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'skillaid_state', `chunk_${i}`));
               if (cSnap.exists()) parts.push(cSnap.data().data || '');
             }
             rawJson = parts.join('');
           }
+
           if (rawJson) {
             try {
-              const parsed = JSON.parse(rawJson);
-              if (parsed && typeof parsed === 'object') {
-                const merged = Object.assign(getDefaultState(), parsed);
-                merged.branding = Object.assign(getDefaultState().branding, parsed.branding || {});
-                appState = merged;
-                try {
-                  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(appState));
-                } catch (_) {}
-                if (typeof renderAllBrandSlots === 'function') renderAllBrandSlots();
-                if (currentUser && typeof renderApp === 'function') renderApp();
+              const remoteState = JSON.parse(rawJson);
+              if (remoteState && typeof remoteState === 'object') {
+                isApplyingRemote = true;
+                appState = Object.assign(getDefaultState(), remoteState);
+                appState.branding = Object.assign(getDefaultState().branding, remoteState.branding || {});
+                localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(appState));
+                renderAllBrandSlots();
+                if (currentUser) renderApp();
+                isApplyingRemote = false;
               }
             } catch (parseErr) {
-              console.warn('Cloud state parse warning:', parseErr);
+              console.warn('Remote state parse error:', parseErr);
             }
           }
-        }, (err) => {
-          console.warn('Firestore snapshot warning:', err);
-          updateCloudBadgeUI('Local Auto-Saved', true);
+          updateCloudBadges('online', `Cloud Synced (${fbConfig.projectId})`);
+        }, () => {
+          clearTimeout(connectTimeout);
+          updateCloudBadges('error', 'Local Offline Backup');
         });
-      } catch (err) {
-        console.warn('Firebase init fallback to local:', err);
-        updateCloudBadgeUI('Local Auto-Saved', true);
+      } catch (e) {
+        clearTimeout(connectTimeout);
+        firebaseInitialized = false;
+        updateCloudBadges('error', 'Local Offline Backup');
       }
-    };
+    }
+
+    window.addEventListener('offline', () => {
+      updateCloudBadges('error', 'Local Offline Backup');
+    });
+    window.addEventListener('online', () => {
+      if (!firebaseInitialized) {
+        initFirebaseRealtimeSync();
+      }
+    });
+
+    initFirebaseRealtimeSync();
   </script>
 </body>
 </html>
